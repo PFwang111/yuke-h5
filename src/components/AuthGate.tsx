@@ -65,13 +65,15 @@ export function AuthGate({
   onStudentAuth,
   onCoachAuth,
   openCoachInitially = false,
+  initialStudentIntent = false,
 }: {
   initialCoachCode?: string | null;
+  initialStudentIntent?: boolean;
   onStudentAuth: (data: { token: string; student: StudentProfile }) => void;
   onCoachAuth: (token: string) => void;
   openCoachInitially?: boolean;
 }) {
-  const [role, setRole] = useState<EntryRole>(openCoachInitially ? "coach" : "choose");
+  const [role, setRole] = useState<EntryRole>(openCoachInitially ? "coach" : initialStudentIntent ? "student" : "choose");
   const [activeCode, setActiveCode] = useState<string | null>(initialCoachCode || null);
   const [manualCode, setManualCode] = useState("");
   const [coachManualError, setCoachManualError] = useState("");
@@ -118,6 +120,10 @@ export function AuthGate({
       setCoachMode("login");
     }
   }, [openCoachInitially]);
+
+  useEffect(() => {
+    if (initialCoachCode) setActiveCode(initialCoachCode);
+  }, [initialCoachCode]);
 
   useEffect(() => {
     if (initialCoachCode && window.location.search.includes("c=")) {
