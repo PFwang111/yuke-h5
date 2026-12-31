@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { trpc } from "@/providers/trpc";
 import { HANDEDNESS, LEVELS, type CoachBootstrap, type StudentProfile } from "@contracts/app";
 import { AppSheet, EmptyState, primaryBtn, secondaryBtn } from "@/components/AppPrimitives";
-import { copyText, formatTimestamp, studentShareUrl } from "@/lib/appUtils";
+import { coachShareUrl, copyText, formatTimestamp, studentInviteMessage } from "@/lib/appUtils";
 import { SummaryDetail } from "@/components/SummaryDetail";
 import { cn } from "@/lib/utils";
 
@@ -19,7 +19,8 @@ export function CoachStudents({ token, data }: { token: string; data: CoachBoots
   const [summaryOpen, setSummaryOpen] = useState(false);
 
   const filtered = data.students.filter((s) => {
-    const matchSearch = !search.trim() || s.name.toLowerCase().includes(search.trim().toLowerCase()) || s.passcode.includes(search.trim());
+    const q = search.trim();
+    const matchSearch = !q || s.name.toLowerCase().includes(q.toLowerCase()) || s.passcode.includes(q) || (s.phoneLast4 || "").includes(q);
     return matchSearch && (levelFilter === "全部" || s.level === levelFilter);
   });
   const totalCredits = data.students.reduce((sum, s) => sum + s.credits, 0);
@@ -38,7 +39,7 @@ export function CoachStudents({ token, data }: { token: string; data: CoachBoots
 
       <div className="relative">
         <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#84908B]" />
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索学员姓名或 4 位口令" className="h-12 w-full rounded-2xl border border-[#DEE8E5] bg-white pl-11 pr-4 text-sm outline-none focus:border-[#0F766E]" />
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索学员姓名、手机尾号或口令" className="h-12 w-full rounded-2xl border border-[#DEE8E5] bg-white pl-11 pr-4 text-sm outline-none focus:border-[#0F766E]" />
       </div>
       <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
         {["全部", ...LEVELS].map((l) => <button key={l} type="button" onClick={() => setLevelFilter(l)} className={cn("min-h-11 shrink-0 rounded-xl px-3.5 text-xs font-semibold transition", levelFilter === l ? "bg-[#0F766E] text-white" : "bg-white text-[#687570]")}>{l}</button>)}
@@ -54,7 +55,7 @@ export function CoachStudents({ token, data }: { token: string; data: CoachBoots
                   <span className="rounded-md bg-[#EEF4F2] px-1.5 py-0.5 text-[10px] font-semibold text-[#52655E]">{s.level}</span>
                   {s.isDemo ? <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-700">演示</span> : null}
                 </div>
-                <p className="mt-1 truncate text-xs text-[#7A8681]">{s.goal || `${s.handedness} · 手机尾号 ${s.phoneLast4}`}</p>
+                <p className="mt-1 truncate text-xs text-[#7A8681]">{s.handedness} · 尾号 {s.phoneLast4}{s.goal ? ` · ${s.goal}` : ""}</p>
                 <p className="mt-1 text-[11px] text-[#95A09C]">最近上课：{s.lastLessonAt || "暂无记录"} · 未来 {s.activeFutureCount} 节</p>
               </div>
               <div className="shrink-0 text-right">
@@ -71,19 +72,21 @@ export function CoachStudents({ token, data }: { token: string; data: CoachBoots
         <StudentDetailSheet
           token={token}
           student={currentStudent}
+          coachCode={data.settings.coachCode}
+          coachName={data.settings.coachName}
           onClose={() => setDetailId(null)}
           onEdit={() => { const target = currentStudent; setDetailId(null); setFormTarget({ student: target }); }}
           onOpenSummary={(id) => { setSummaryId(id); setSummaryOpen(true); }}
         />
       ) : null}
 
-      {formTarget ? <StudentFormSheet token={token} initial={formTarget.student} onClose={() => setFormTarget(null)} /> : null}
+      {formTarget ? <StudentFormSheet token={token} initial={formTarget.student} coachCode={data.settings.coachCode} coachName={data.settings.coachName} onClose={() => setFormTarget(null)} /> : null}
       <SummaryDetail summaryId={summaryId} token={token} open={summaryOpen} onOpenChange={setSummaryOpen} />
     </div>
   );
 }
 
-function StudentDetailSheet({ token, student, onClose, onEdit, onOpenSummary }: { token: string; student: StudentItem; onClose: () => void; onEdit: () => void; onOpenSummary: (id: number) => void }) {
+function StudentDetailSheet({ token, student, coachCode, coachName, onClose, onEdit, onOpenSummary }: { token: string; student: StudentItem; coachCode: string; coachName: string; onClose: () => void; onEdit: () => void; onOpenSummary: (id: number) => void }) {
   const utils = trpc.useUtils();
   const [delta, setDelta] = useState(10);
   const [note, setNote] = useState("微信转账充值");
@@ -113,8 +116,10 @@ function StudentDetailSheet({ token, student, onClose, onEdit, onOpenSummary }: 
       <div className="space-y-4">
         <div className="flex items-center justify-between rounded-2xl bg-[#E7F5F0] px-4 py-3">
           <div><p className="text-[11px] text-[#517068]">专属口令</p><p className="font-num text-xl font-bold tracking-widest text-[#0F766E]">{code}</p></div>
-          <button type="button" onClick={() => { copyText(studentShareUrl(code)); toast.success("专属约课链接已复制，可直接发给学员"); }} className={cn(secondaryBtn, "min-h-11 px-3 text-xs")}><Copy className="h-3.5 w-3.5" />复制专属链接</button>
+          <button type="button" onClick={() => { copyText(coachShareUrl(coachCode)); toast.success("约课链接已复制（不含口令，可放心转发）"); }} className={cn(secondaryBtn, "min-h-11 px-3 text-xs")}><Copy className="h-3.5 w-3.5" />复制链接</button>
         </div>
+
+        <button type="button" onClick={() => { copyText(studentInviteMessage({ studentName: student.name, coachName, coachCode, passcode: code })); toast.success("邀请文案已复制（含口令与链接），打开微信粘贴发给学员即可"); }} className={cn(primaryBtn, "w-full !min-h-11 text-xs")}><Copy className="h-3.5 w-3.5" />一键复制口令和链接（微信直接发给学员）</button>
 
         <div className="grid grid-cols-3 divide-x divide-white rounded-2xl bg-white p-4 text-center shadow-sm">
           <div><p className="font-num text-2xl font-bold text-[#0F766E]">{student.credits}</p><p className="text-[11px] text-[#7B8783]">剩余课时</p></div>
@@ -183,7 +188,7 @@ function StudentDetailSheet({ token, student, onClose, onEdit, onOpenSummary }: 
   );
 }
 
-function StudentFormSheet({ token, initial, onClose }: { token: string; initial: StudentProfile | null; onClose: () => void }) {
+function StudentFormSheet({ token, initial, coachCode, coachName, onClose }: { token: string; initial: StudentProfile | null; coachCode: string; coachName: string; onClose: () => void }) {
   const utils = trpc.useUtils();
   const [name, setName] = useState(initial?.name || "");
   const [phoneLast4, setPhoneLast4] = useState(initial?.phoneLast4 || "");
@@ -213,7 +218,8 @@ function StudentFormSheet({ token, initial, onClose }: { token: string; initial:
           <p className="mt-1 text-xs text-[#6E7B76]">专属口令 · 换设备也可凭口令进入</p>
           <p className="font-num mt-2 text-5xl font-bold tracking-[0.2em] text-[#0F766E]">{created.passcode}</p>
           <div className="mt-5 space-y-2.5">
-            <button type="button" onClick={() => { copyText(studentShareUrl(created.passcode)); toast.success("专属约课链接已复制"); }} className={cn(primaryBtn, "w-full")}><Copy className="h-4 w-4" />一键复制专属约课链接</button>
+            <button type="button" onClick={() => { copyText(studentInviteMessage({ studentName: created.name, coachName, coachCode, passcode: created.passcode })); toast.success("已复制邀请文案，去微信粘贴发给学员即可"); }} className={cn(primaryBtn, "w-full")}><Copy className="h-4 w-4" />一键复制邀请文案（口令 + 链接）</button>
+            <button type="button" onClick={() => { copyText(coachShareUrl(coachCode)); toast.success("约课主页链接已复制（不含口令）"); }} className={cn(secondaryBtn, "w-full text-xs")}>仅复制约课链接（不含口令）</button>
             <button type="button" onClick={onClose} className={cn(secondaryBtn, "w-full")}>完成</button>
           </div>
         </div>
