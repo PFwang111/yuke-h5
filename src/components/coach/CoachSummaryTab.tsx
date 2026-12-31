@@ -5,7 +5,7 @@ import { trpc } from "@/providers/trpc";
 import type { BookingBrief, CoachBootstrap, SlotView } from "@contracts/app";
 import { AppSheet, EmptyState, PosterModal, primaryBtn, secondaryBtn } from "@/components/AppPrimitives";
 import { SummaryDetail } from "@/components/SummaryDetail";
-import { compressImage, copyText, shortDate, studentShareUrl, summaryNoticeText } from "@/lib/appUtils";
+import { compressImage, coachShareUrl, copyText, shortDate, summaryNoticeText } from "@/lib/appUtils";
 import { createSummaryPoster } from "@/lib/poster";
 import { cn } from "@/lib/utils";
 
@@ -150,7 +150,6 @@ function SummaryEditor({ token, data, bookingId, onClose }: { token: string; dat
   }
   const { booking, slot } = entry;
   const lastSummary = data.summaries.find((s) => s.studentId === booking.studentId && s.id !== existing?.id);
-  const student = data.students.find((s) => s.id === booking.studentId);
 
   const handleComplete = async () => {
     try {
@@ -205,8 +204,7 @@ function SummaryEditor({ token, data, bookingId, onClose }: { token: string; dat
 
   const copyNotice = async () => {
     if (!savedInfo) return;
-    const passcode = detailQuery.data?.studentPasscode || student?.passcode || "";
-    const link = studentShareUrl(passcode, savedInfo.summaryId);
+    const link = coachShareUrl(data.settings.coachCode, savedInfo.summaryId);
     const text = summaryNoticeText({ studentName: booking.studentName || "学员", date: slot.date, startTime: slot.startTime, tags, nextFocus, coachName: data.settings.coachName, link });
     const ok = await copyText(text);
     toast[ok ? "success" : "error"](ok ? "总结通知文案已复制，去微信粘贴给学员吧" : "复制失败，请重试");
@@ -219,7 +217,7 @@ function SummaryEditor({ token, data, bookingId, onClose }: { token: string; dat
       const d = await utils.media.detail.fetch({ token, id: savedInfo.summaryId, forPoster: true });
       const url = await createSummaryPoster({
         studentName: d.studentName, coachName: d.coachName, wechatId: d.wechatId, date: d.date, startTime: d.startTime, endTime: d.endTime,
-        venueName: d.venueName, tags: d.tags, comment: d.comment, nextFocus: d.nextFocus, photoUrls: d.photoDataUrls.length ? d.photoDataUrls : d.photoUrls, url: studentShareUrl(d.studentPasscode),
+        venueName: d.venueName, tags: d.tags, comment: d.comment, nextFocus: d.nextFocus, photoUrls: d.photoDataUrls.length ? d.photoDataUrls : d.photoUrls, url: coachShareUrl(data.settings.coachCode),
       });
       setPosterUrl(url);
       setPosterOpen(true);
