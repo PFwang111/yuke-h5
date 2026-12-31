@@ -132,6 +132,20 @@ export const authRouter = createRouter({
       return { token: session.token, role: "coach" as const, code: coach.code, settings: toPublicSettings(coach) };
     }),
 
+  // Legacy ?u=<passcode> links no longer auto-login; only expose owning coach's public code (rate-limited).
+  legacyPasscodeCoach: publicQuery
+    .input(z.object({ code: z.string().trim().regex(/^\d{4}$/, "口令格式不正确") }))
+    .query(async ({ input, ctx }) => {
+      await ensureInitialized();
+      const key = `legacy-pass-coach:${clientIp(ctx)}`;
+      assertQuota(key, 20, 10 * 60_000, "查询次数过多，请稍后再试");
+      recordQuota(key, 10 * 60_000);
+      const student = await getDb().query.students.findFirst({ where: eq(students.passcode, input.code) });
+      if (!student || !student.coachId) return { coachCode: null };
+      const coach = await getDb().query.coaches.findFirst({ where: eq(coaches.id, student.coachId) });
+      return { coachCode: coach?.code || null };
+    }),
+
   loginStudent: publicQuery
     .input(z.object({ code: z.string().trim().regex(/^\d{4}$/, "请输入 4 位数字口令") }))
     .mutation(async ({ input, ctx }) => {
