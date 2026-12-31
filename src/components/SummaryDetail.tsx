@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { trpc } from "@/providers/trpc";
 import { AppSheet, PosterModal, primaryBtn } from "./AppPrimitives";
 import { createSummaryPoster } from "@/lib/poster";
-import { studentShareUrl } from "@/lib/appUtils";
+import { coachShareUrl } from "@/lib/appUtils";
 
 export function SummaryDetail({
   summaryId,
@@ -48,7 +48,7 @@ export function SummaryDetail({
         comment: fresh.comment,
         nextFocus: fresh.nextFocus,
         photoUrls: fresh.photoDataUrls.length ? fresh.photoDataUrls : fresh.photoUrls,
-        url: studentShareUrl(fresh.studentPasscode),
+        url: coachShareUrl(fresh.coachCode),
       });
       setPosterUrl(url);
       setPosterOpen(true);
