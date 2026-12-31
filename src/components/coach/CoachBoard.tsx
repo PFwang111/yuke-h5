@@ -18,7 +18,7 @@ import { toast } from "sonner";
 import { trpc } from "@/providers/trpc";
 import { CLASS_TYPES, LEVELS, type ClassType, type CoachBootstrap, type SlotView } from "@contracts/app";
 import { AppSheet, EmptyState, SectionHeader, primaryBtn, secondaryBtn } from "@/components/AppPrimitives";
-import { classTypeLabel, copyText, defaultCapacity, localDateStr, offsetDate, shortDate, studentShareUrl, weekdayText } from "@/lib/appUtils";
+import { classTypeLabel, copyText, defaultCapacity, localDateStr, offsetDate, shortDate, studentInviteMessage, weekdayText } from "@/lib/appUtils";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -250,7 +250,7 @@ function SlotEditor({ token, data, seed, onClose, onGoSummary }: { token: string
     onError: (e) => toast.error(e.message),
   });
 
-  const filteredStudents = data.students.filter((s) => s.name.includes(search.trim()) || s.passcode.includes(search.trim()));
+  const filteredStudents = data.students.filter((s) => s.name.includes(search.trim()) || s.passcode.includes(search.trim()) || (s.phoneLast4 || "").includes(search.trim()));
   const activeBookings = currentSlot?.bookings?.filter((b) => b.status === "booked") || [];
   const completedBookings = currentSlot?.bookings?.filter((b) => b.status === "completed") || [];
 
@@ -350,7 +350,7 @@ function SlotEditor({ token, data, seed, onClose, onGoSummary }: { token: string
               <div>
                 <div className="mb-2 flex items-center justify-between">
                   <label className="text-xs font-semibold text-[#475750]">选择学员（已选 {selectedIds.length} 人）</label>
-                  <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索姓名/口令" className="h-11 w-36 rounded-lg border border-[#E0E8E6] bg-[#FAFCFB] px-2.5 text-xs outline-none" />
+                  <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索姓名/尾号/口令" className="h-11 w-36 rounded-lg border border-[#E0E8E6] bg-[#FAFCFB] px-2.5 text-xs outline-none" />
                 </div>
                 <div className="grid max-h-52 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3">
                   {filteredStudents.map((s) => {
@@ -362,7 +362,7 @@ function SlotEditor({ token, data, seed, onClose, onGoSummary }: { token: string
                         onClick={() => setSelectedIds(checked ? selectedIds.filter((id) => id !== s.id) : [...selectedIds, s.id])}
                         className={cn("flex min-h-14 items-center justify-between rounded-xl border px-3 text-left text-xs transition", checked ? "border-[#0F766E] bg-[#E6F4F1] text-[#0B5D56]" : "border-[#E2EAE8] bg-white text-[#394943]")}
                       >
-                        <span className="min-w-0 truncate font-semibold">{s.name}</span>
+                        <span className="min-w-0 truncate font-semibold">{s.name} <span className="text-[10px] font-normal opacity-75">尾号{s.phoneLast4}</span></span>
                         <span className={cn("font-num ml-1 shrink-0 text-[10px]", s.credits > 0 ? "text-[#0F766E]" : "text-red-500")}>{s.credits}课</span>
                       </button>
                     );
@@ -393,7 +393,7 @@ function SlotEditor({ token, data, seed, onClose, onGoSummary }: { token: string
               {createdLink ? (
                 <div className="flex items-center justify-between rounded-2xl bg-[#E6F4F1] p-3 text-xs text-[#0B5D56]">
                   <span><strong>{createdLink.name}</strong> 已建档 · 口令 <b className="font-num">{createdLink.passcode}</b></span>
-                  <button type="button" onClick={() => { copyText(studentShareUrl(createdLink.passcode)); toast.success("专属约课链接已复制"); }} className="flex min-h-11 items-center gap-1 font-semibold"><Copy className="h-3.5 w-3.5" />复制链接</button>
+                  <button type="button" onClick={() => { copyText(studentInviteMessage({ studentName: createdLink.name, coachName: data.settings.coachName, coachCode: data.settings.coachCode, passcode: createdLink.passcode })); toast.success("邀请文案（含口令与链接）已复制"); }} className="flex min-h-11 items-center gap-1 font-semibold"><Copy className="h-3.5 w-3.5" />复制邀请文案</button>
                 </div>
               ) : null}
 
