@@ -70,7 +70,7 @@
 .no-scrollbar { scrollbar-width: none; }
 
 .safe-bottom { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
-.app-bottom-space { padding-bottom: calc(8.5rem + env(safe-area-inset-bottom)); }
+.app-bottom-space { padding-bottom: calc(12rem + env(safe-area-inset-bottom)); }
 
 .mint-highlight {
   background-color: #D5EFEF;

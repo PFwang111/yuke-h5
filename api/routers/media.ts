@@ -82,6 +82,7 @@ export const mediaRouter = createRouter({
         photoUrls,
         photoKeys: keys,
         photoCount: keys.length,
+        coachCode: settingRow && "code" in settingRow ? String(settingRow.code || "") : "",
         coachName: settingRow?.name || "教练",
         wechatId: settingRow?.wechatId || "",
         createdAt: row.createdAt,
