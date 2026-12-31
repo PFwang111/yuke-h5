@@ -37,7 +37,7 @@ import {
   parseDate,
   shortDate,
   studentConfirmText,
-  studentShareUrl,
+  coachShareUrl,
   weekdayText,
 } from "@/lib/appUtils";
 import { cn } from "@/lib/utils";
@@ -206,6 +206,10 @@ export function StudentApp({ token, initialStudent, initialSummaryId, onSwitchAc
     toast[ok ? "success" : "error"](ok ? "约课确认文案已复制，可直接粘贴到微信" : "复制失败，请长按文案手动复制");
   };
 
+  const cancelHoursNow = settings?.cancelHours ?? 6;
+  const selectedCancelHoursLeft = selectedSlot ? (new Date(`${selectedSlot.date}T${selectedSlot.startTime}:00+08:00`).getTime() - Date.now()) / 3600000 : Number.POSITIVE_INFINITY;
+  const cancelWindowBlocked = Boolean(selectedSlot?.myBooking) && selectedCancelHoursLeft < cancelHoursNow;
+
   const tryCancel = (slot: SlotView) => {
     if (!slot.myBooking) return;
     const cancelHours = settings?.cancelHours ?? 6;
@@ -237,7 +241,7 @@ export function StudentApp({ token, initialStudent, initialSummaryId, onSwitchAc
         </div>
       </header>
 
-      <main className="app-bottom-space mx-auto max-w-4xl px-4 pt-4 sm:px-6" style={{ paddingBottom: "calc(8rem + env(safe-area-inset-bottom))" }}>
+      <main className="app-bottom-space mx-auto max-w-4xl px-4 pt-4 sm:px-6" style={{ paddingBottom: "calc(12rem + env(safe-area-inset-bottom))" }}>
         {query.isError ? (
           <div className="mb-4 flex items-center justify-between rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
             <span>云端同步暂时中断，显示最近一次数据</span>
@@ -494,9 +498,29 @@ export function StudentApp({ token, initialStudent, initialSummaryId, onSwitchAc
                 <button type="button" onClick={() => handleIcs(selectedSlot)} className={secondaryBtn}><CalendarPlus className="h-4 w-4" />写入日历</button>
                 <button type="button" onClick={() => copyConfirm(selectedSlot)} className={secondaryBtn}><Copy className="h-4 w-4" />复制确认文案</button>
               </div>
-              <button type="button" onClick={() => tryCancel(selectedSlot)} disabled={cancelMutation.isPending} className="min-h-12 w-full rounded-2xl border border-[#F2D2CE] bg-white text-sm font-semibold text-[#C2413A] transition hover:bg-red-50">
-                {cancelMutation.isPending ? "正在取消…" : `自助取消预约（开课前 ${settings?.cancelHours ?? 6}h 内不可取消）`}
-              </button>
+              {cancelWindowBlocked ? (
+                <div data-testid="cancel-window-blocked" className="space-y-3 rounded-2xl border border-amber-200 bg-[#FFFBEB] p-4">
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]" />
+                    <div>
+                      <p className="text-sm font-bold text-[#92400E]">距开课不足 {cancelHoursNow} 小时，不可自助取消</p>
+                      <p className="mt-1 text-xs leading-relaxed text-[#785A1E]">如需请假或调整时间，请直接微信联系 {settings?.coachName || "教练"} 协调；是否退课由教练确认后操作。</p>
+                    </div>
+                  </div>
+                  {settings?.wechatId ? <p className="rounded-xl bg-white/85 px-3 py-2 text-center text-sm font-bold text-amber-950">教练微信号：{settings.wechatId}</p> : null}
+                  <div className="space-y-2">
+                    {settings?.wechatId ? (
+                      <button type="button" onClick={() => { copyText(settings.wechatId || ""); toast.success("教练微信号已复制"); }} className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-white text-xs font-semibold text-amber-900"><Copy className="h-3.5 w-3.5" />一键复制教练微信号</button>
+                    ) : null}
+                    <button type="button" onClick={async () => { const text = `${settings?.coachName || "教练"}你好，我是学员 ${student.name}，原预约 ${selectedSlot.date} ${selectedSlot.startTime}-${selectedSlot.endTime}（${selectedSlot.venueShortName}）想请假协调，麻烦帮我看下怎么调整，谢谢！`; const ok = await copyText(text); toast[ok ? "success" : "error"](ok ? "请假协调话术已复制，去微信粘贴发送即可" : "复制失败，请手动复制"); }} className="min-h-11 w-full rounded-xl bg-[#D97706] px-3 text-xs font-bold text-white">一键复制请假协调话术</button>
+                  </div>
+                  <button type="button" disabled className="min-h-12 w-full cursor-not-allowed rounded-2xl border border-[#F2D2CE] bg-white/60 text-sm font-semibold text-[#C2413A]/45">临近开课不可自助取消</button>
+                </div>
+              ) : (
+                <button type="button" onClick={() => tryCancel(selectedSlot)} disabled={cancelMutation.isPending} className="min-h-12 w-full rounded-2xl border border-[#F2D2CE] bg-white text-sm font-semibold text-[#C2413A] transition hover:bg-red-50 disabled:opacity-50">
+                  {cancelMutation.isPending ? "正在取消…" : "自助取消预约（自动退回 1 课时）"}
+                </button>
+              )}
             </div>
           ) : selectedSlot.isFull ? (
             <div>
@@ -575,7 +599,7 @@ export function StudentApp({ token, initialStudent, initialSummaryId, onSwitchAc
         <div className="space-y-4">
           <div className="flex items-center justify-between rounded-2xl bg-[#EAF5F2] px-4 py-3.5">
             <div><p className="text-xs text-[#527068]">我的专属口令</p><p className="font-num text-2xl font-bold tracking-widest text-[#0F766E]">{student.passcode}</p></div>
-            <button type="button" onClick={() => { copyText(studentShareUrl(student.passcode)); toast.success("专属约课链接已复制"); }} className={secondaryBtn}><Copy className="h-3.5 w-3.5" />复制约课链接</button>
+            <button type="button" onClick={() => { copyText(coachShareUrl(settings?.coachCode)); toast.success("教练约课主页链接已复制（不含个人口令，可放心分享）"); }} className={secondaryBtn}><Copy className="h-3.5 w-3.5" />复制约课链接</button>
           </div>
           <div>
             <label className="mb-1.5 block text-sm font-semibold" htmlFor="profile-name">昵称</label>
