@@ -54,7 +54,7 @@ export function AppSheet({
           </div>
           <DialogPrimitiveClose />
         </div>
-        <div className="px-5 pt-4 pb-[max(2rem,calc(1.5rem+env(safe-area-inset-bottom)))]">{children}</div>
+        <div className="px-5 pt-4 pb-[max(3.5rem,calc(3rem+env(safe-area-inset-bottom)))]">{children}</div>
       </DialogContent>
     </Dialog>
   );
@@ -159,8 +159,8 @@ export function BottomDock<T extends string>({
   onChange: (key: T) => void;
 }) {
   return (
-    <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-40 mx-auto max-w-[680px] px-0 sm:px-4 sm:pb-4" aria-label="底部主导航">
-      <div className="safe-bottom pointer-events-auto flex items-center justify-around border-t border-[#E0E8E6] bg-white/95 px-2 pt-1.5 shadow-[0_-8px_30px_rgba(20,50,45,0.06)] backdrop-blur-xl sm:rounded-full sm:border sm:px-3 sm:py-2 sm:shadow-[0_12px_40px_rgba(20,50,45,0.14)]">
+    <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-40 mx-auto max-w-[680px] px-0" aria-label="底部主导航" style={{ bottom: "calc(3.5rem + env(safe-area-inset-bottom))" }}>
+      <div className="pointer-events-auto flex items-center justify-around rounded-[24px] border border-[#E0E8E6] bg-white/96 px-2 py-1.5 shadow-[0_8px_30px_rgba(20,50,45,0.12)] backdrop-blur-xl sm:rounded-full sm:px-3 sm:py-2 sm:shadow-[0_12px_40px_rgba(20,50,45,0.14)]">
         {items.map((item) => {
           const Icon = item.icon;
           const selected = item.key === active;
