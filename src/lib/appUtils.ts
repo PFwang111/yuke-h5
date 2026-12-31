@@ -123,11 +123,16 @@ export async function copyText(text: string) {
   }
 }
 
-export function studentShareUrl(passcode: string, summaryId?: number) {
+export function coachShareUrl(coachCode?: string | null, summaryId?: number) {
   const url = new URL(window.location.origin + "/");
-  url.searchParams.set("u", passcode);
+  if (coachCode) url.searchParams.set("c", coachCode);
   if (summaryId) url.searchParams.set("summary", String(summaryId));
   return url.toString();
+}
+
+export function studentInviteMessage(input: { studentName: string; coachName: string; coachCode: string; passcode: string }) {
+  const link = coachShareUrl(input.coachCode);
+  return `${input.studentName} 你好，这是${input.coachName}的专属约课通道：\n${link}\n\n你的 4 位专属口令：${input.passcode}\n首次输入口令验证后，这台手机以后打开自动免密进入。口令请勿转发给他人哦～`;
 }
 
 export function studentConfirmText(input: { date: string; startTime: string; endTime: string; venueShortName: string; classType: string; includesVenueFee: boolean }) {
@@ -136,7 +141,7 @@ export function studentConfirmText(input: { date: string; startTime: string; end
 }
 
 export function summaryNoticeText(input: { studentName: string; date: string; startTime: string; tags: string[]; nextFocus: string; coachName: string; link: string }) {
-  return `【训练总结】${input.studentName} · ${shortDate(input.date)} ${input.startTime}\n本次重点：${input.tags.length ? input.tags.join(" / ") : "综合训练"}\n${input.nextFocus ? `下次重点：${input.nextFocus}\n` : ""}点击查看完整点评并生成打卡图：\n${input.link}\n—— ${input.coachName}`;
+  return `【训练总结】${input.studentName} · ${shortDate(input.date)} ${input.startTime}\n本次重点：${input.tags.length ? input.tags.join(" / ") : "综合训练"}\n${input.nextFocus ? `下次重点：${input.nextFocus}\n` : ""}点击查看完整点评并生成打卡图（首次打开需验证口令）：\n${input.link}\n—— ${input.coachName}`;
 }
 
 export async function compressImage(file: File): Promise<{ base64: string; dataUrl: string; contentType: "image/jpeg" }> {
