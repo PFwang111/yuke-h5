@@ -1,73 +1,40 @@
-# React + TypeScript + Vite
+# 羽课 · 私教约课与训练复盘（H5）
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+羽毛球私教约课、课时管理与课后训练复盘同步应用。支持多教练独立工作台，适配移动端（含微信内置浏览器与 iOS 安全区）、PWA 与桌面端。
 
-Currently, two official plugins are available:
+线上体验地址（试用中）：`https://yuke.kimi.site`
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## 功能概览
 
-## React Compiler
+- **首屏身份选择与一次绑定**：首次打开选择「我是学员 / 我是教练」；学员凭 4 位口令绑定本机或首次注册建档，教练凭编号与管理口令登录。绑定后本机免密直达。
+- **多教练模式**：不同教练的学员、课表、课时与复盘完全隔离，所有数据操作在服务端校验归属。
+  - 教练默认**开放自主注册**（免邀请码，按 IP 限频防刷）；平台管理员也可一键切换为**邀请码注册制**。
+  - 每位教练有专属 4 位教练编号、邀请海报与专属落地链接（`?c=教练编号`）。
+- **学员端**：7 天 / 14 天可约课表、剩余课时与明细流水、预约锁定课时、取消自动退课时、训练复盘查看与打卡海报分享。
+- **教练端**：日 / 周课表、一键生成下周排课、为学员代约与消课、课时充值与调整、课后点评与技术标签、复盘海报、演示数据一键清理。
+- **安全机制**：管理口令采用 `scrypt` 带盐哈希存储，登录接口具备 IP 与账号维度的防爆破锁定；会话令牌为 256 位随机数并持久化于数据库。
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## 技术栈
 
-## Expanding the ESLint configuration
+- 前端：React 19 · TypeScript · Vite · Tailwind CSS v3 · tRPC Client · Radix UI · Canvas 2D 海报
+- 后端：Hono · tRPC 11 · Drizzle ORM（MySQL / TiDB）· 对象存储（图片 key 入库，预签名 URL 分发）
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+## 本地开发
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+npm install
+cp .env.example .env   # 填写 DATABASE_URL、APP_SECRET 等环境变量
+npm run check          # TypeScript 类型检查
+npm run dev            # 开发模式
+npm run build          # 构建前端与后端 dist/boot.js
+npm run start          # 生产模式启动
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## 环境变量说明
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+见 `.env.example`（真实 `.env` 已在 `.gitignore` 中排除，请勿提交到仓库）：
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+- `APP_ID` / `APP_SECRET`：应用标识与口令哈希密钥
+- `DATABASE_URL`：MySQL 连接串
+- `ADMIN_KEY`：平台管理员密钥（用于切换教练注册制、生成/作废邀请码、重置教练口令、清理违规教练账号）
+- `COACH_INVITE_CODE`：可选备用万能邀请码（留空则仅认数据库邀请码或开放注册模式）
