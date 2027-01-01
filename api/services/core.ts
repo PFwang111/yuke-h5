@@ -388,6 +388,7 @@ function baseSlotView(row: SlotRow, activeBookings: BookingRow[], studentId?: nu
     classType: row.classType,
     capacity: row.capacity,
     includesVenueFee: row.includesVenueFee,
+    plan: row.plan || "",
     status: row.status,
     isDemo: row.isDemo,
     bookedCount: activeCount,
@@ -508,4 +509,3 @@ export async function getCoachByCode(code: string) {
 export async function listRecentLedger(studentId: number) {
   return getDb().select().from(creditLedger).where(eq(creditLedger.studentId, studentId)).orderBy(desc(creditLedger.createdAt), desc(creditLedger.id)).limit(200);
 }
-

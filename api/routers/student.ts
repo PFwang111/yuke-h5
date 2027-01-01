@@ -52,6 +52,7 @@ export const studentRouter = createRouter({
         classType: slotRow.classType,
         capacity: slotRow.capacity,
         includesVenueFee: slotRow.includesVenueFee,
+        plan: slotRow.plan || "",
         status: slotRow.status,
         isDemo: slotRow.isDemo,
         bookedCount: 0,
