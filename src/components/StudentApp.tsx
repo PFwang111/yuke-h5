@@ -486,6 +486,7 @@ export function StudentApp({ token, initialStudent, initialSummaryId, onSwitchAc
               <div className="rounded-2xl bg-white p-4 text-sm">
                 <InfoLine label="上课球馆" value={selectedSlot.venueName} />
                 <InfoLine label="课型" value={classTypeLabel(selectedSlot.classType)} />
+                {selectedSlot.plan ? <InfoLine label="本节重点" value={selectedSlot.plan} /> : null}
                 <InfoLine label="场地费" value={selectedSlot.includesVenueFee ? "课时费已含场地费" : "不含场地费（需自理）"} />
                 {selectedSlot.myBooking.note ? <InfoLine label="本次练习" value={selectedSlot.myBooking.note} /> : null}
               </div>
@@ -551,6 +552,7 @@ export function StudentApp({ token, initialStudent, initialSummaryId, onSwitchAc
                 </div>
                 <div className="mt-4 space-y-2 border-t border-[#EEF2F1] pt-3 text-sm">
                   <InfoLine label="球馆" value={`${selectedSlot.venueName}（${selectedSlot.venueShortName}）`} />
+                  {selectedSlot.plan ? <InfoLine label="本节重点" value={selectedSlot.plan} /> : null}
                   <InfoLine label="场地费" value={selectedSlot.includesVenueFee ? "包含场地费" : "不含场地费"} />
                   <InfoLine label="剩余名额" value={`${selectedSlot.remainingCount} / ${selectedSlot.capacity} 人`} />
                 </div>
@@ -667,6 +669,7 @@ function StudentSlotCard({ slot, onClick }: { slot: SlotView; onClick: () => voi
           {mine && slot.myBooking?.note ? `练习：${slot.myBooking.note}` : slot.includesVenueFee ? "含场地费 · " : ""}
           {mine ? "" : full ? `已约满 ${slot.capacity}/${slot.capacity}` : !past ? `余位 ${slot.remainingCount}/${slot.capacity}` : "已结束"}
         </p>
+        {slot.plan ? <p className="mt-1 line-clamp-1 text-xs font-semibold text-[#0F766E]">重点：{slot.plan}</p> : null}
       </div>
       <span className={cn(
         "flex min-h-11 shrink-0 items-center rounded-xl px-3 text-xs font-bold",
@@ -692,7 +695,8 @@ function BookingListCard({ booking, mode, onOpen, onIcs }: { booking: BookingRow
             <p className="font-num text-base font-bold text-[#1D2724]">{booking.slot.startTime}-{booking.slot.endTime}</p>
             <span className={cn("rounded-md px-2 py-0.5 text-[10px] font-semibold", mode === "upcoming" ? "bg-blue-50 text-blue-700" : "bg-[#EDF2F0] text-[#66736E]")}>{mode === "upcoming" ? "待上课" : "已完成"}</span>
           </div>
-          <p className="mt-1 text-xs text-[#6E7A76]">{weekdayText(booking.slot.date)} · {booking.slot.venueName} · {classTypeLabel(booking.slot.classType)}</p>
+          <p className="mt-1 text-xs text-[#6E7B76]">{weekdayText(booking.slot.date)} · {booking.slot.venueName} · {classTypeLabel(booking.slot.classType)}</p>
+          {booking.slot.plan ? <p className="mt-1 line-clamp-1 text-xs font-semibold text-[#0F766E]">本节重点：{booking.slot.plan}</p> : null}
           {booking.note ? <p className="mt-1.5 truncate text-xs text-[#8A9490]">备注：{booking.note}</p> : null}
         </div>
       </button>
