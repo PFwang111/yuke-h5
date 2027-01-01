@@ -5,7 +5,7 @@ import { trpc } from "@/providers/trpc";
 import { HANDEDNESS, LEVELS, type StudentProfile } from "@contracts/app";
 import { AppMark, AppSheet, primaryBtn, secondaryBtn } from "./AppPrimitives";
 import { cn } from "@/lib/utils";
-import { copyText } from "@/lib/appUtils";
+import { useCopyWithFallback } from "@/lib/useCopyWithFallback";
 
 function PasscodeBoxes({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const refs = useRef<Array<HTMLInputElement | null>>([]);
@@ -62,23 +62,30 @@ type EntryRole = "choose" | "student" | "coach";
 
 export function AuthGate({
   initialCoachCode,
+  initialPasscode,
+  hasSavedSession = false,
   onStudentAuth,
   onCoachAuth,
   openCoachInitially = false,
   initialStudentIntent = false,
 }: {
   initialCoachCode?: string | null;
+  initialPasscode?: string | null;
+  hasSavedSession?: boolean;
   initialStudentIntent?: boolean;
   onStudentAuth: (data: { token: string; student: StudentProfile }) => void;
   onCoachAuth: (token: string) => void;
   openCoachInitially?: boolean;
 }) {
-  const [role, setRole] = useState<EntryRole>(openCoachInitially ? "coach" : initialStudentIntent ? "student" : "choose");
+  const validInitialPass = initialPasscode && /^\d{4}$/.test(initialPasscode) ? initialPasscode : "";
+  const isInviteFlow = Boolean(validInitialPass);
+  const { copyWithFeedback, copyFallbackSheet } = useCopyWithFallback();
+  const [role, setRole] = useState<EntryRole>(openCoachInitially && !isInviteFlow ? "coach" : (initialStudentIntent || isInviteFlow) ? "student" : "choose");
   const [activeCode, setActiveCode] = useState<string | null>(initialCoachCode || null);
   const [manualCode, setManualCode] = useState("");
   const [coachManualError, setCoachManualError] = useState("");
   const [mode, setMode] = useState<"login" | "register">("login");
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState(validInitialPass);
   const [coachMode, setCoachMode] = useState<"login" | "create">("login");
   const [coachCode, setCoachCode] = useState("");
   const [password, setPassword] = useState("");
@@ -124,6 +131,14 @@ export function AuthGate({
   useEffect(() => {
     if (initialCoachCode) setActiveCode(initialCoachCode);
   }, [initialCoachCode]);
+
+  useEffect(() => {
+    if (validInitialPass) {
+      setRole("student");
+      setMode("login");
+      setCode(validInitialPass);
+    }
+  }, [validInitialPass]);
 
   useEffect(() => {
     if (initialCoachCode && window.location.search.includes("c=")) {
@@ -195,11 +210,14 @@ export function AuthGate({
   return (
     <div className="min-h-dvh bg-[#F5F7F8] pb-10">
       <div className="mx-auto max-w-[560px]">
-        <header className="court-bg relative overflow-hidden rounded-b-[34px] px-6 pb-8 pt-[max(1.6rem,env(safe-area-inset-top))] text-white">
+        <header className={cn(
+          "court-bg relative overflow-hidden text-white",
+          isInviteFlow ? "rounded-b-[26px] px-6 pb-5 pt-[max(1.1rem,env(safe-area-inset-top))]" : "rounded-b-[34px] px-6 pb-8 pt-[max(1.6rem,env(safe-area-inset-top))]",
+        )}>
           <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full border border-white/15" />
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <AppMark inverse size={42} />
+              <AppMark inverse size={isInviteFlow ? 34 : 42} />
               <div>
                 <p className="text-lg font-bold tracking-[-0.02em]">羽课</p>
                 <p className="font-num text-[10px] tracking-[0.18em] text-white/70">COURT · LESSON · LOG</p>
@@ -207,12 +225,20 @@ export function AuthGate({
             </div>
             <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs text-white/90">私教专属约课</span>
           </div>
-          <h1 className="mt-8 text-[30px] font-bold leading-tight tracking-[-0.04em]">好课有约，<br />每一拍都有迹可循。</h1>
-          <p className="mt-3 max-w-sm text-sm leading-relaxed text-white/80">
-            {role === "student" && activeCode && coachInfo
-              ? `${coachInfo.coachName} · ${coachInfo.venues.map((v) => v.shortName).join(" / ")}`
-              : "羽毛球私教约课、课时与训练复盘同步"}
-          </p>
+          {isInviteFlow ? (
+            <p className="mt-4 text-sm font-medium text-white/90">
+              {coachInfo ? `${coachInfo.coachName} 邀请你加入课表` : "教练邀请你加入专属课表"}
+            </p>
+          ) : (
+            <>
+              <h1 className="mt-8 text-[30px] font-bold leading-tight tracking-[-0.04em]">好课有约，<br />每一拍都有迹可循。</h1>
+              <p className="mt-3 max-w-sm text-sm leading-relaxed text-white/80">
+                {role === "student" && activeCode && coachInfo
+                  ? `${coachInfo.coachName} · ${coachInfo.venues.map((v) => v.shortName).join(" / ")}`
+                  : "羽毛球私教约课、课时与训练复盘同步"}
+              </p>
+            </>
+          )}
         </header>
 
         <main className="px-4 pt-5 sm:px-6">
@@ -313,17 +339,38 @@ export function AuthGate({
                   </div>
 
                   {mode === "login" ? (
-                    <div className="pt-6">
-                      <p className="text-base font-semibold text-[#202927]">输入教练发给你的 4 位专属口令</p>
-                      <p className="mt-1 text-xs text-[#74807C]">已在教练处建档的学员适用；只需验证这一次，之后本机免密直达</p>
-                      <div className="mt-5">
+                    <div className="pt-5">
+                      {isInviteFlow ? (
+                        <div data-testid="invite-join-banner" className="mb-5 rounded-2xl border border-[#B7E2DC] bg-[#EFF9F5] p-4">
+                          <p className="text-xs font-bold text-[#0F766E]">专属约课邀请</p>
+                          <p className="mt-1 text-lg font-bold tracking-tight text-[#123C37]">加入{coachInfo ? `「${coachInfo.coachName}」` : "教练"}的课表</p>
+                          <p className="mt-2 text-xs leading-relaxed text-[#48675E]">
+                            学员口令 <span className="font-num rounded bg-white px-1.5 py-0.5 text-sm font-bold text-[#0F766E]">{validInitialPass}</span> 已自动带入，点击下方「一键加入课表」即可绑定，无需手动输入。
+                          </p>
+                          {hasSavedSession ? (
+                            <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800">本机当前已有登录状态，加入后将切换到这位学员的课表；如需找回原账号可凭口令重新登录。</p>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <>
+                          <p className="text-base font-semibold text-[#202927]">输入教练发给你的 4 位专属口令</p>
+                          <p className="mt-1 text-xs text-[#74807C]">已在教练处建档的学员适用；只需验证这一次，之后本机免密直达</p>
+                        </>
+                      )}
+                      <div className="mt-4">
                         <PasscodeBoxes value={code} onChange={setCode} />
                       </div>
-                      <button type="button" disabled={code.length !== 4 || loginStudent.isPending} onClick={() => loginStudent.mutate({ code })} className={cn(primaryBtn, "mt-5 w-full")}>
-                        {loginStudent.isPending ? "正在绑定…" : "验证并绑定本机，进入课表"}<ArrowRight className="h-4 w-4" />
+                      <button
+                        type="button"
+                        data-testid={isInviteFlow ? "invite-join-submit" : undefined}
+                        disabled={code.length !== 4 || loginStudent.isPending}
+                        onClick={() => loginStudent.mutate({ code, coachCode: activeCode || undefined })}
+                        className={cn(primaryBtn, "mt-5 w-full")}
+                      >
+                        {loginStudent.isPending ? (isInviteFlow ? "正在加入课表…" : "正在绑定…") : isInviteFlow ? "一键加入课表，开始约课" : "验证并绑定本机，进入课表"}<ArrowRight className="h-4 w-4" />
                       </button>
 
-                      {coachInfo?.demoStudents.length ? (
+                      {!isInviteFlow && coachInfo?.demoStudents.length ? (
                         <div className="mt-6 border-t border-[#EDF1F0] pt-4">
                           <p className="mb-2.5 text-xs font-medium text-[#7A8581]">演示学员一键体验（可在教练端一键清空）</p>
                           <div className="grid grid-cols-2 gap-2.5">
@@ -479,7 +526,7 @@ export function AuthGate({
                         <div className="rounded-xl border border-[#B7E2DC] bg-[#E6F4F2] p-3 text-center">
                           <p className="text-[11px] text-[#3C6B63]">新邀请码（点下方按钮复制发给教练）</p>
                           <p className="font-num mt-1 text-xl font-bold tracking-widest text-[#0F766E]">{newInviteCode}</p>
-                          <button type="button" onClick={() => { void copyText(newInviteCode).then(() => toast.success("邀请码已复制")); }} className={cn(secondaryBtn, "!mt-2 !min-h-11 w-full text-xs")}>复制邀请码</button>
+                          <button type="button" onClick={() => { void copyWithFeedback(newInviteCode, "邀请码已复制"); }} className={cn(secondaryBtn, "!mt-2 !min-h-11 w-full text-xs")}>复制邀请码</button>
                         </div>
                       ) : null}
 
@@ -556,7 +603,7 @@ export function AuthGate({
               <p className="mt-1.5">当前课时为 0，可浏览开放时段；首次约课前请教练为你充值课时。</p>
             </div>
             <button type="button" onClick={() => onStudentAuth(newProfile)} className={cn(primaryBtn, "mt-5 w-full")}>进入我的课表</button>
-            <button type="button" onClick={() => { void copyText(newProfile.student.passcode).then(() => toast.success("口令已复制")); }} className={cn(secondaryBtn, "mt-2.5 w-full")}>复制我的专属口令</button>
+            <button type="button" onClick={() => { void copyWithFeedback(newProfile.student.passcode, "口令已复制"); }} className={cn(secondaryBtn, "mt-2.5 w-full")}>复制我的专属口令</button>
           </div>
         ) : null}
       </AppSheet>
@@ -571,10 +618,11 @@ export function AuthGate({
               <p className="mt-1.5">可在「设置」中生成专属邀请海报分享给学员；各教练数据互不可见。</p>
             </div>
             <button type="button" onClick={() => onCoachAuth(newCoach.token)} className={cn(primaryBtn, "mt-5 w-full")}>进入我的教练工作台</button>
-            <button type="button" onClick={() => { void copyText(newCoach.code).then(() => toast.success("教练编号已复制")); }} className={cn(secondaryBtn, "mt-2.5 w-full")}>复制教练编号</button>
+            <button type="button" onClick={() => { void copyWithFeedback(newCoach.code, "教练编号已复制"); }} className={cn(secondaryBtn, "mt-2.5 w-full")}>复制教练编号</button>
           </div>
         ) : null}
       </AppSheet>
+      {copyFallbackSheet}
     </div>
   );
 }
