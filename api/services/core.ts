@@ -509,3 +509,4 @@ export async function getCoachByCode(code: string) {
 export async function listRecentLedger(studentId: number) {
   return getDb().select().from(creditLedger).where(eq(creditLedger.studentId, studentId)).orderBy(desc(creditLedger.createdAt), desc(creditLedger.id)).limit(200);
 }
+
