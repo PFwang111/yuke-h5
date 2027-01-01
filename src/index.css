@@ -41,6 +41,7 @@
     text-rendering: optimizeLegibility;
   }
   button, a, input, textarea, select { font: inherit; }
+  input, select, textarea { min-width: 0; max-width: 100%; }
   button { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
   ::selection { background: #10B981; color: #10231F; }

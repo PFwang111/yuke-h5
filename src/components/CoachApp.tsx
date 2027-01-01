@@ -58,7 +58,7 @@ export function CoachApp({ token, onLogout }: { token: string; onLogout: () => v
           <div className="space-y-3 pt-2">{[1, 2, 3, 4].map((i) => <div key={i} className="h-28 animate-pulse rounded-[24px] bg-white" />)}</div>
         ) : (
           <>
-            {tab === "board" ? <CoachBoard token={token} data={data} onGoSummary={(id) => { setTargetBookingId(id); setTab("summary"); }} onOpenTemplateSettings={() => setTab("settings")} /> : null}
+            {tab === "board" ? <CoachBoard token={token} data={data} onGoSummary={(id) => { setTargetBookingId(id); setTab("summary"); }} /> : null}
             {tab === "students" ? <CoachStudents token={token} data={data} /> : null}
             {tab === "summary" ? <CoachSummaryTab token={token} data={data} initialBookingId={targetBookingId} onConsumeInitial={() => setTargetBookingId(null)} /> : null}
             {tab === "settings" ? <CoachSettings token={token} settings={data.settings} demoCounts={data.demoCounts} onLogout={onLogout} /> : null}

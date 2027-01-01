@@ -24,6 +24,7 @@ export type WeeklyTemplate = {
   capacity: number;
   includesVenueFee: boolean;
   enabled: boolean;
+  plan?: string;
 };
 
 export type PublicSettings = {
@@ -79,6 +80,7 @@ export type SlotView = {
   classType: string;
   capacity: number;
   includesVenueFee: boolean;
+  plan: string;
   status: string;
   isDemo: boolean;
   bookedCount: number;

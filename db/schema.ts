@@ -94,6 +94,7 @@ export const slots = mysqlTable(
     classType: varchar("class_type", { length: 16 }).notNull(),
     capacity: int("capacity").notNull().default(1),
     includesVenueFee: boolean("includes_venue_fee").notNull().default(false),
+    plan: varchar("plan", { length: 255 }).notNull().default(""),
     status: varchar("status", { length: 16 }).notNull().default("open"),
     isDemo: boolean("is_demo").notNull().default(false),
     createdAt: timestamp("created_at").defaultNow().notNull(),
