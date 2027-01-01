@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, KeyRound, Loader2, Plus, QrCode, Save, Share2, Trash2, Wand2, X } from "lucide-react";
+import { Check, Copy, KeyRound, Loader2, Plus, QrCode, Save, Share2, Trash2, X } from "lucide-react";
 import QRCode from "qrcode";
 import { toast } from "sonner";
 import { trpc } from "@/providers/trpc";
-import { CLASS_TYPES, type ClassType, type PublicSettings, type Venue, type WeeklyTemplate } from "@contracts/app";
+import { type PublicSettings, type Venue } from "@contracts/app";
 import { AppSheet, PosterModal, SectionHeader, primaryBtn, secondaryBtn } from "@/components/AppPrimitives";
-import { copyText, defaultCapacity } from "@/lib/appUtils";
+import { copyText, WEEKDAYS } from "@/lib/appUtils";
+import { TemplateSheet } from "./TemplateSheet";
 import { createCoachPoster } from "@/lib/poster";
 import { cn } from "@/lib/utils";
 
@@ -18,6 +19,7 @@ export function CoachSettings({ token, settings, demoCounts, onLogout }: { token
   const [posterOpen, setPosterOpen] = useState(false);
   const [posterBusy, setPosterBusy] = useState(false);
   const [newTag, setNewTag] = useState("");
+  const [templateOpen, setTemplateOpen] = useState(false);
   const [newVenueOpen, setNewVenueOpen] = useState(false);
   const [nvName, setNvName] = useState("");
   const [nvShort, setNvShort] = useState("");
@@ -40,7 +42,6 @@ export function CoachSettings({ token, settings, demoCounts, onLogout }: { token
     onSuccess: () => { setDirty(false); utils.coach.bootstrap.invalidate(); toast.success("基础设置已保存并同步"); },
     onError: (e) => toast.error(e.message),
   });
-  const generateWeek = trpc.coach.generateWeek.useMutation();
   const changePassword = trpc.coach.changePassword.useMutation({
     onSuccess: () => { setOldPwd(""); setNewPwd(""); setNewPwd2(""); toast.success("管理口令已修改，请牢记新口令"); },
     onError: (e) => toast.error(e.message),
@@ -52,7 +53,7 @@ export function CoachSettings({ token, settings, demoCounts, onLogout }: { token
 
   const saveNow = async () => {
     try {
-      await saveMutation.mutateAsync({ token, coachName: form.coachName.trim(), wechatId: form.wechatId.trim(), cancelHours: form.cancelHours, venues: form.venues, templates: form.templates, techTags: form.techTags });
+      await saveMutation.mutateAsync({ token, coachName: form.coachName.trim(), wechatId: form.wechatId.trim(), cancelHours: form.cancelHours, venues: form.venues, techTags: form.techTags });
       return true;
     } catch {
       return false;
@@ -132,10 +133,10 @@ export function CoachSettings({ token, settings, demoCounts, onLogout }: { token
         <div className="divide-y divide-[#EEF2F1]">
           {form.venues.map((v, idx) => (
             <div key={v.id} className="py-3 first:pt-0 last:pb-0">
-              <div className="grid grid-cols-[1fr_110px] gap-2 sm:grid-cols-[1fr_150px_1fr]">
-                <input value={v.name} onChange={(e) => updateVenue(idx, { name: e.target.value })} aria-label="球馆全称" className="h-11 rounded-xl border border-[#E0E8E6] px-3 text-xs font-semibold" />
-                <input value={v.shortName} onChange={(e) => updateVenue(idx, { shortName: e.target.value })} aria-label="球馆简称" placeholder="简称" className="h-11 rounded-xl border border-[#E0E8E6] px-3 text-xs" />
-                <input value={v.address} onChange={(e) => updateVenue(idx, { address: e.target.value })} aria-label="球馆详细地址" placeholder="详细地址（显示给学员）" className="col-span-2 h-11 rounded-xl border border-[#E0E8E6] px-3 text-xs sm:col-span-1" />
+              <div className="grid grid-cols-[minmax(0,1fr)_110px] gap-2 sm:grid-cols-[minmax(0,1fr)_150px_minmax(0,1fr)]">
+                <input value={v.name} onChange={(e) => updateVenue(idx, { name: e.target.value })} aria-label="球馆全称" className="h-11 w-full min-w-0 rounded-xl border border-[#E0E8E6] px-3 text-xs font-semibold" />
+                <input value={v.shortName} onChange={(e) => updateVenue(idx, { shortName: e.target.value })} aria-label="球馆简称" placeholder="简称" className="h-11 w-full min-w-0 rounded-xl border border-[#E0E8E6] px-3 text-xs" />
+                <input value={v.address} onChange={(e) => updateVenue(idx, { address: e.target.value })} aria-label="球馆详细地址" placeholder="详细地址（显示给学员）" className="col-span-2 h-11 w-full min-w-0 rounded-xl border border-[#E0E8E6] px-3 text-xs sm:col-span-1" />
               </div>
               <div className="mt-1 flex justify-end">
                 <button type="button" onClick={() => removeVenue(v)} className="flex min-h-11 items-center gap-1 px-2 text-[11px] text-[#9A7B77]"><Trash2 className="h-3 w-3" />移除</button>
@@ -146,32 +147,20 @@ export function CoachSettings({ token, settings, demoCounts, onLogout }: { token
       </section>
 
       <section className="rounded-[26px] bg-white p-5">
-        <SectionHeader title="周排课模板" subtitle="设置每周固定档期后，可在排课看板一键铺开未来 7 天" right={<button type="button" onClick={addTemplate} className="flex min-h-11 items-center gap-1 text-xs font-semibold text-[#0F766E]"><Plus className="h-3.5 w-3.5" />新增档期</button>} />
-        <div className="space-y-3">
-          {form.templates.length ? form.templates.map((t) => (
-            <div key={t.id} className="rounded-2xl border border-[#E5ECEA] bg-[#FAFCFB] p-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <select value={t.weekday} onChange={(e) => updateTemplate(t.id, { weekday: Number(e.target.value) })} aria-label="星期" className="h-10 rounded-xl border border-[#D7E2DF] bg-white px-2.5 text-xs font-semibold">
-                    {[1, 2, 3, 4, 5, 6, 7].map((w) => <option key={w} value={w}>周{["", "一", "二", "三", "四", "五", "六", "日"][w]}</option>)}
-                  </select>
-                  <input type="time" value={t.startTime} onChange={(e) => updateTemplate(t.id, { startTime: e.target.value })} aria-label="开始时间" className="font-num h-10 rounded-xl border border-[#D7E2DF] bg-white px-2 text-xs" />
-                  <span className="text-xs text-[#8E9894]">至</span>
-                  <input type="time" value={t.endTime} onChange={(e) => updateTemplate(t.id, { endTime: e.target.value })} aria-label="结束时间" className="font-num h-10 rounded-xl border border-[#D7E2DF] bg-white px-2 text-xs" />
-                </div>
-                <div className="flex items-center gap-2">
-                  <label className="flex min-h-11 items-center gap-1 text-xs text-[#566761]"><input type="checkbox" checked={t.enabled} onChange={(e) => updateTemplate(t.id, { enabled: e.target.checked })} className="h-4 w-4 accent-[#0F766E]" />启用</label>
-                  <button type="button" aria-label="删除该模板" onClick={() => update({ templates: form.templates.filter((x) => x.id !== t.id) })} className="flex h-11 w-11 items-center justify-center rounded-xl text-[#A27975]"><Trash2 className="h-4 w-4" /></button>
-                </div>
+        <SectionHeader title="周排课模板" subtitle="固定档期自动滚动铺好未来 14 天，无需手动生成" right={<button type="button" onClick={() => setTemplateOpen(true)} className="flex min-h-11 items-center gap-1 text-xs font-semibold text-[#0F766E]">编辑周模板</button>} />
+        {settings.templates.length ? (
+          <div className="space-y-2 rounded-2xl bg-[#F7FBFA] p-3.5 text-xs">
+            {settings.templates.slice(0, 4).map((t) => (
+              <div key={t.id} className="flex items-center justify-between gap-2">
+                <span className="font-medium text-[#263A34]">周{WEEKDAYS[t.weekday]?.slice(-1)} <span className="font-num">{t.startTime}-{t.endTime}</span> · {form.venues.find((v) => v.id === t.venueId)?.shortName || "球馆"}</span>
+                <span className={t.enabled ? "text-[#0F766E]" : "text-[#9AA5A1]"}>{t.enabled ? t.classType : "已停用"}</span>
               </div>
-              <div className="mt-2.5 grid grid-cols-3 gap-2">
-                <select value={t.venueId} onChange={(e) => updateTemplate(t.id, { venueId: e.target.value })} className="h-10 min-w-0 rounded-xl border border-[#D7E2DF] bg-white px-2 text-xs">{form.venues.map((v) => <option key={v.id} value={v.id}>{v.shortName}</option>)}</select>
-                <select value={t.classType} onChange={(e) => { const ct = e.target.value as ClassType; updateTemplate(t.id, { classType: ct, capacity: defaultCapacity(ct) }); }} className="h-10 rounded-xl border border-[#D7E2DF] bg-white px-2 text-xs">{CLASS_TYPES.map((ct) => <option key={ct} value={ct}>{ct}</option>)}</select>
-                <label className="flex h-10 items-center gap-1 rounded-xl border border-[#D7E2DF] bg-white px-2 text-xs text-[#66736F]">上限<input type="number" min={1} max={12} value={t.capacity} onChange={(e) => updateTemplate(t.id, { capacity: Math.max(1, Number(e.target.value)) })} className="font-num w-full text-right font-bold text-[#24332E]" /></label>
-              </div>
-            </div>
-          )) : <p className="rounded-2xl bg-[#F6F9F8] py-6 text-center text-xs text-[#87928E]">还没有周模板，点击右上角“新增档期”添加</p>}
-        </div>
+            ))}
+            {settings.templates.length > 4 ? <p className="pt-1 text-center text-[11px] text-[#7C8883]">共 {settings.templates.length} 条固定档期，点右上角编辑查看全部</p> : null}
+          </div>
+        ) : (
+          <p className="rounded-2xl bg-[#F6F9F8] py-6 text-center text-xs text-[#87928E]">还没有固定档期，点右上角「编辑周模板」添加</p>
+        )}
       </section>
 
       <section className="rounded-[26px] bg-white p-5">
@@ -191,10 +180,6 @@ export function CoachSettings({ token, settings, demoCounts, onLogout }: { token
 
       <div className="space-y-2.5">
         <button type="button" disabled={saveMutation.isPending} onClick={saveNow} className={cn(primaryBtn, "w-full")}><Save className="h-4 w-4" />{saveMutation.isPending ? "保存中…" : dirty ? "保存全部设置" : "保存当前设置"}</button>
-        <button type="button" onClick={async () => {
-          if (!(await saveNow())) return;
-          try { const res = await generateWeek.mutateAsync({ token, days: 7 }); utils.coach.bootstrap.invalidate(); toast.success(`已保存模板并生成未来 7 天课表（新增 ${res.created} 个时段）`); } catch (e) { toast.error(e instanceof Error ? e.message : "生成课表失败"); }
-        }} className={cn(secondaryBtn, "w-full")}><Wand2 className="h-4 w-4 text-[#0F766E]" />保存设置并立即生成未来 7 天课表</button>
       </div>
 
       <section className="rounded-[26px] bg-white p-5">
@@ -248,6 +233,7 @@ export function CoachSettings({ token, settings, demoCounts, onLogout }: { token
       </AppSheet>
 
       <PosterModal dataUrl={posterUrl} open={posterOpen} onOpenChange={setPosterOpen} filename={`约课名片-${form.coachName}.png`} />
+      <TemplateSheet token={token} venues={settings.venues} templates={settings.templates} open={templateOpen} onOpenChange={setTemplateOpen} />
     </div>
   );
 
@@ -256,15 +242,8 @@ export function CoachSettings({ token, settings, demoCounts, onLogout }: { token
   }
   function removeVenue(venue: Venue) {
     if (form.venues.length <= 1) return toast.error("至少保留一个常用球馆");
-    if (form.templates.some((t) => t.venueId === venue.id)) return toast.error("该球馆仍被周模板引用，请先删除或修改对应周模板");
+    if (settings.templates.some((t) => t.venueId === venue.id)) return toast.error("该球馆仍被周模板引用，请先修改或删除对应周模板");
     update({ venues: form.venues.filter((v) => v.id !== venue.id) });
-  }
-  function addTemplate() {
-    const t: WeeklyTemplate = { id: `t-${Date.now().toString(36)}`, weekday: 6, startTime: "10:00", endTime: "11:00", venueId: form.venues[0]?.id || "", classType: "1v1", capacity: 1, includesVenueFee: false, enabled: true };
-    update({ templates: [...form.templates, t] });
-  }
-  function updateTemplate(id: string, patch: Partial<WeeklyTemplate>) {
-    update({ templates: form.templates.map((t) => (t.id === id ? { ...t, ...patch } : t)) });
   }
 }
 

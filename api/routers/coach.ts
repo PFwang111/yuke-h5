@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, ne } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { createRouter, publicQuery } from "../middleware";
 import { getDb } from "../queries/connection";
 import { appMeta, bookings, coaches, creditLedger, sessions, slots, students, summaries } from "@db/schema";
-import { CLASS_TYPES, HANDEDNESS, LEVELS } from "../../contracts/app";
+import { CLASS_TYPES, HANDEDNESS, LEVELS, type WeeklyTemplate } from "../../contracts/app";
 import {
   buildSummariesBrief,
   dateOffset,
@@ -76,11 +76,72 @@ const templateInput = z.object({
   capacity: z.number().int().min(1).max(12),
   includesVenueFee: z.boolean(),
   enabled: z.boolean(),
+  plan: z.string().trim().max(255).optional().default(""),
 });
+
+type CoachRow = typeof coaches.$inferSelect;
+
+async function fillTemplateSlots(coach: CoachRow, days: number): Promise<number> {
+  const today = todayStr();
+  const enabledTemplates = coach.templates.filter((t) => t.enabled);
+  if (!enabledTemplates.length) return 0;
+  const venues = new Map(coach.venues.map((v) => [v.id, v]));
+  const from = today;
+  const to = dateOffset(today, days - 1);
+  const existing = await getDb().select().from(slots).where(and(eq(slots.coachId, coach.id), gte(slots.date, from), lte(slots.date, to)));
+  const byDate = new Map<string, Array<{ startTime: string; endTime: string; status: string }>>();
+  for (const s of existing) {
+    const list = byDate.get(s.date) || [];
+    list.push({ startTime: s.startTime, endTime: s.endTime, status: s.status });
+    byDate.set(s.date, list);
+  }
+  let created = 0;
+  for (let offset = 0; offset < days; offset++) {
+    const date = dateOffset(today, offset);
+    const weekday = weekdayOf(date);
+    const dayList = byDate.get(date) || [];
+    byDate.set(date, dayList);
+    for (const t of enabledTemplates.filter((tpl) => tpl.weekday === weekday)) {
+      const venue = venues.get(t.venueId);
+      if (!venue) continue;
+      if (dayList.some((s) => s.startTime === t.startTime)) continue;
+      const overlaps = dayList.some((s) => s.status !== "closed" && timeMinutes(s.startTime) < timeMinutes(t.endTime) && timeMinutes(s.endTime) > timeMinutes(t.startTime));
+      if (overlaps) continue;
+      try {
+        await getDb().insert(slots).values({ coachId: coach.id, date, startTime: t.startTime, endTime: t.endTime, venueId: venue.id, venueName: venue.name, venueShortName: venue.shortName, venueAddress: venue.address, classType: t.classType, capacity: t.capacity || defaultCapacityFor(t.classType), includesVenueFee: t.includesVenueFee, plan: (t.plan || "").slice(0, 255), status: "open", isDemo: false });
+        dayList.push({ startTime: t.startTime, endTime: t.endTime, status: "open" });
+        created++;
+      } catch {
+        // Concurrent auto-fill race or unique constraint: slot already exists, skip safely.
+      }
+    }
+  }
+  return created;
+}
+
+const autoFillCache = new Map<string, boolean>();
+const autoFillInflight = new Map<number, Promise<void>>();
+
+async function autoFillUpcomingSlots(coach: CoachRow): Promise<void> {
+  const cacheKey = `${coach.id}:${todayStr()}:${coach.templates.length}:${coach.updatedAt ? new Date(coach.updatedAt).getTime() : 0}`;
+  if (autoFillCache.has(cacheKey)) return;
+  const running = autoFillInflight.get(coach.id);
+  if (running) return running;
+  const task = fillTemplateSlots(coach, 14)
+    .then(() => {
+      if (autoFillCache.size > 300) autoFillCache.clear();
+      autoFillCache.set(cacheKey, true);
+    })
+    .catch((e) => console.warn("[autofill] skipped:", e instanceof Error ? e.message : e))
+    .finally(() => autoFillInflight.delete(coach.id));
+  autoFillInflight.set(coach.id, task);
+  return task;
+}
 
 export const coachRouter = createRouter({
   bootstrap: publicQuery.input(z.object({ token: z.string() })).query(async ({ input }) => {
     const { coach } = await requireCoach(input.token);
+    await autoFillUpcomingSlots(coach);
     const today = todayStr();
     const [rangeData, allSummaries, studentRows] = await Promise.all([
       loadSlotsRange(dateOffset(today, -150), dateOffset(today, 90), { coach: true, coachId: coach.id }),
@@ -236,6 +297,7 @@ export const coachRouter = createRouter({
         capacity: z.number().int().min(1).max(12),
         includesVenueFee: z.boolean(),
         status: z.enum(["open", "closed"]).default("open"),
+        plan: z.string().trim().max(255).optional().default(""),
       }),
     )
     .mutation(async ({ input }) => {
@@ -261,9 +323,9 @@ export const coachRouter = createRouter({
       }
       try {
         if (id) {
-          await db.update(slots).set({ date: input.date, startTime: input.startTime, endTime: input.endTime, venueId: venue.id, venueName: venue.name, venueShortName: venue.shortName, venueAddress: venue.address, classType: input.classType, capacity: input.capacity, includesVenueFee: input.includesVenueFee, status: input.status, updatedAt: new Date() }).where(eq(slots.id, id));
+          await db.update(slots).set({ date: input.date, startTime: input.startTime, endTime: input.endTime, venueId: venue.id, venueName: venue.name, venueShortName: venue.shortName, venueAddress: venue.address, classType: input.classType, capacity: input.capacity, includesVenueFee: input.includesVenueFee, plan: input.plan, status: input.status, updatedAt: new Date() }).where(eq(slots.id, id));
         } else {
-          const [{ id: newId }] = await db.insert(slots).values({ coachId: coach.id, date: input.date, startTime: input.startTime, endTime: input.endTime, venueId: venue.id, venueName: venue.name, venueShortName: venue.shortName, venueAddress: venue.address, classType: input.classType, capacity: input.capacity, includesVenueFee: input.includesVenueFee, status: input.status, isDemo: false }).$returningId();
+          const [{ id: newId }] = await db.insert(slots).values({ coachId: coach.id, date: input.date, startTime: input.startTime, endTime: input.endTime, venueId: venue.id, venueName: venue.name, venueShortName: venue.shortName, venueAddress: venue.address, classType: input.classType, capacity: input.capacity, includesVenueFee: input.includesVenueFee, plan: input.plan, status: input.status, isDemo: false }).$returningId();
           id = newId;
         }
       } catch (e) {
@@ -290,26 +352,24 @@ export const coachRouter = createRouter({
     .input(z.object({ token: z.string(), days: z.number().int().min(1).max(14).default(7) }))
     .mutation(async ({ input }) => {
       const { coach } = await requireCoach(input.token);
-      const today = todayStr();
-      const venues = new Map(coach.venues.map((v) => [v.id, v]));
-      let created = 0;
-      for (let offset = 0; offset < input.days; offset++) {
-        const date = dateOffset(today, offset);
-        const weekday = weekdayOf(date);
-        const templates = coach.templates.filter((t) => t.enabled && t.weekday === weekday);
-        for (const t of templates) {
-          const venue = venues.get(t.venueId);
-          if (!venue) continue;
-          const existing = await getDb().query.slots.findFirst({ where: and(eq(slots.coachId, coach.id), eq(slots.date, date), eq(slots.startTime, t.startTime)) });
-          if (existing) continue;
-          const daySlots = await getDb().select().from(slots).where(and(eq(slots.coachId, coach.id), eq(slots.date, date)));
-          const overlaps = daySlots.some((s) => s.status !== "closed" && timeMinutes(s.startTime) < timeMinutes(t.endTime) && timeMinutes(s.endTime) > timeMinutes(t.startTime));
-          if (overlaps) continue;
-          await getDb().insert(slots).values({ coachId: coach.id, date, startTime: t.startTime, endTime: t.endTime, venueId: venue.id, venueName: venue.name, venueShortName: venue.shortName, venueAddress: venue.address, classType: t.classType, capacity: t.capacity || defaultCapacityFor(t.classType), includesVenueFee: t.includesVenueFee, status: "open", isDemo: false });
-          created++;
-        }
-      }
+      const created = await fillTemplateSlots(coach, input.days);
       return { created };
+    }),
+
+  saveTemplates: publicQuery
+    .input(z.object({ token: z.string(), templates: z.array(templateInput).max(80) }))
+    .mutation(async ({ input }) => {
+      const { coach } = await requireCoach(input.token);
+      const venueIds = new Set(coach.venues.map((v) => v.id));
+      for (const t of input.templates) {
+        if (!venueIds.has(t.venueId)) throw new TRPCError({ code: "BAD_REQUEST", message: "周模板中存在未设置的球馆，请先添加对应球馆" });
+        if (timeMinutes(t.endTime) <= timeMinutes(t.startTime)) throw new TRPCError({ code: "BAD_REQUEST", message: "模板结束时间必须晚于开始时间" });
+      }
+      const templates: WeeklyTemplate[] = input.templates.map((t) => ({ ...t, plan: t.plan || "" }));
+      const updatedAt = new Date();
+      await getDb().update(coaches).set({ templates, updatedAt }).where(eq(coaches.id, coach.id));
+      const created = await fillTemplateSlots({ ...coach, templates, updatedAt }, 14);
+      return { ok: true, created };
     }),
 
   bookForStudents: publicQuery
@@ -412,16 +472,16 @@ export const coachRouter = createRouter({
     }),
 
   saveSettings: publicQuery
-    .input(z.object({ token: z.string(), coachName: z.string().trim().min(1, "请填写教练称呼").max(60), wechatId: z.string().trim().min(1, "请填写微信号").max(80), cancelHours: z.number().int().min(0).max(72), venues: z.array(venueInput).min(1).max(20), templates: z.array(templateInput).max(80), techTags: z.array(z.string().trim().min(1).max(20)).min(1).max(60) }))
+    .input(z.object({ token: z.string(), coachName: z.string().trim().min(1, "请填写教练称呼").max(60), wechatId: z.string().trim().min(1, "请填写微信号").max(80), cancelHours: z.number().int().min(0).max(72), venues: z.array(venueInput).min(1).max(20), templates: z.array(templateInput).max(80).optional(), techTags: z.array(z.string().trim().min(1).max(20)).min(1).max(60) }))
     .mutation(async ({ input }) => {
       const { coach } = await requireCoach(input.token);
       const venueIds = new Set(input.venues.map((v) => v.id));
       if (venueIds.size !== input.venues.length) throw new TRPCError({ code: "BAD_REQUEST", message: "球馆标识重复" });
-      for (const t of input.templates) {
+      for (const t of input.templates || []) {
         if (!venueIds.has(t.venueId)) throw new TRPCError({ code: "BAD_REQUEST", message: "周模板中存在未设置的球馆" });
         if (timeMinutes(t.endTime) <= timeMinutes(t.startTime)) throw new TRPCError({ code: "BAD_REQUEST", message: "模板结束时间必须晚于开始时间" });
       }
-      await getDb().update(coaches).set({ name: input.coachName, wechatId: input.wechatId, cancelHours: input.cancelHours, venues: input.venues, templates: input.templates, techTags: [...new Set(input.techTags)], updatedAt: new Date() }).where(eq(coaches.id, coach.id));
+      await getDb().update(coaches).set({ name: input.coachName, wechatId: input.wechatId, cancelHours: input.cancelHours, venues: input.venues, ...(input.templates ? { templates: input.templates } : {}), techTags: [...new Set(input.techTags)], updatedAt: new Date() }).where(eq(coaches.id, coach.id));
       return { ok: true };
     }),
 
