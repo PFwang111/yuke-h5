@@ -4,7 +4,8 @@ import { toast } from "sonner";
 import { trpc } from "@/providers/trpc";
 import { HANDEDNESS, LEVELS, type CoachBootstrap, type StudentProfile } from "@contracts/app";
 import { AppSheet, EmptyState, primaryBtn, secondaryBtn } from "@/components/AppPrimitives";
-import { coachShareUrl, copyText, formatTimestamp, studentInviteMessage } from "@/lib/appUtils";
+import { coachShareUrl, formatTimestamp, studentInviteMessage, studentInviteUrl } from "@/lib/appUtils";
+import { useCopyWithFallback } from "@/lib/useCopyWithFallback";
 import { SummaryDetail } from "@/components/SummaryDetail";
 import { cn } from "@/lib/utils";
 
@@ -110,16 +111,22 @@ function StudentDetailSheet({ token, student, coachCode, coachName, onClose, onE
   });
 
   const code = newPass || student.passcode;
+  const { copyWithFeedback, copyFallbackSheet } = useCopyWithFallback();
 
   return (
+    <>
     <AppSheet open onOpenChange={(v) => { if (!v) onClose(); }} title={`${student.name} · 学员档案`} description={`${student.level} · ${student.handedness} · 手机号尾号 ${student.phoneLast4}`} wide>
       <div className="space-y-4">
         <div className="flex items-center justify-between rounded-2xl bg-[#E7F5F0] px-4 py-3">
           <div><p className="text-[11px] text-[#517068]">专属口令</p><p className="font-num text-xl font-bold tracking-widest text-[#0F766E]">{code}</p></div>
-          <button type="button" onClick={() => { copyText(coachShareUrl(coachCode)); toast.success("约课链接已复制（不含口令，可放心转发）"); }} className={cn(secondaryBtn, "min-h-11 px-3 text-xs")}><Copy className="h-3.5 w-3.5" />复制链接</button>
+          <button type="button" data-testid="detail-copy-invite-link" onClick={() => { void copyWithFeedback(studentInviteUrl(coachCode, code), `已复制 ${student.name} 的专属邀请链接`); }} className={cn(secondaryBtn, "min-h-11 px-3 text-xs")}><Copy className="h-3.5 w-3.5" />复制专属链接</button>
         </div>
 
-        <button type="button" onClick={() => { copyText(studentInviteMessage({ studentName: student.name, coachName, coachCode, passcode: code })); toast.success("邀请文案已复制（含口令与链接），打开微信粘贴发给学员即可"); }} className={cn(primaryBtn, "w-full !min-h-11 text-xs")}><Copy className="h-3.5 w-3.5" />一键复制口令和链接（微信直接发给学员）</button>
+        <div className="space-y-1">
+          <button type="button" data-testid="detail-copy-invite-msg" onClick={() => { void copyWithFeedback(studentInviteMessage({ studentName: student.name, coachName, coachCode, passcode: code }), "邀请文案已复制（含一键加入链接），去微信粘贴发送"); }} className={cn(primaryBtn, "w-full !min-h-11 text-xs")}><Copy className="h-3.5 w-3.5" />一键复制邀请文案（微信直接发给学员）</button>
+          <p className="text-center text-[11px] text-[#7A8681]">专属链接带口令，学员点开一键加入；请只发给本人</p>
+        </div>
+        <button type="button" onClick={() => { void copyWithFeedback(coachShareUrl(coachCode), "公开主页链接已复制（不含口令，可放心转发）"); }} className="flex min-h-11 w-full items-center justify-center text-xs font-medium text-[#6B7873]">仅复制公开主页链接（不含口令）</button>
 
         <div className="grid grid-cols-3 divide-x divide-white rounded-2xl bg-white p-4 text-center shadow-sm">
           <div><p className="font-num text-2xl font-bold text-[#0F766E]">{student.credits}</p><p className="text-[11px] text-[#7B8783]">剩余课时</p></div>
@@ -185,6 +192,8 @@ function StudentDetailSheet({ token, student, coachCode, coachName, onClose, onE
         </div>
       </div>
     </AppSheet>
+    {copyFallbackSheet}
+    </>
   );
 }
 
@@ -197,6 +206,7 @@ function StudentFormSheet({ token, initial, coachCode, coachName, onClose }: { t
   const [goal, setGoal] = useState(initial?.goal || "");
   const [initialCredits, setInitialCredits] = useState(initial ? 0 : 10);
   const [created, setCreated] = useState<StudentProfile | null>(null);
+  const { copyWithFeedback, copyFallbackSheet } = useCopyWithFallback();
 
   useEffect(() => { setName(initial?.name || ""); }, [initial]);
 
@@ -210,16 +220,21 @@ function StudentFormSheet({ token, initial, coachCode, coachName, onClose }: { t
   });
 
   return (
-    <AppSheet open onOpenChange={(v) => { if (!v) onClose(); }} title={initial ? "编辑学员资料" : "新建学员档案"} description={initial ? "口令保持不变，如需更换可在档案页重置" : "保存后自动生成唯一 4 位专属口令与约课链接"}>
+    <>
+    <AppSheet open onOpenChange={(v) => { if (!v) onClose(); }} title={initial ? "编辑学员资料" : "新建学员档案"} description={initial ? "口令保持不变，如需更换可在档案页重置" : "保存后自动生成唯一 4 位专属口令与一键加入链接"}>
       {created ? (
         <div className="text-center">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#D5EFEF] text-[#0F766E]"><Plus className="h-7 w-7" /></div>
           <h3 className="mt-4 text-lg font-bold">{created.name} 已建档成功</h3>
           <p className="mt-1 text-xs text-[#6E7B76]">专属口令 · 换设备也可凭口令进入</p>
           <p className="font-num mt-2 text-5xl font-bold tracking-[0.2em] text-[#0F766E]">{created.passcode}</p>
-          <div className="mt-5 space-y-2.5">
-            <button type="button" onClick={() => { copyText(studentInviteMessage({ studentName: created.name, coachName, coachCode, passcode: created.passcode })); toast.success("已复制邀请文案，去微信粘贴发给学员即可"); }} className={cn(primaryBtn, "w-full")}><Copy className="h-4 w-4" />一键复制邀请文案（口令 + 链接）</button>
-            <button type="button" onClick={() => { copyText(coachShareUrl(coachCode)); toast.success("约课主页链接已复制（不含口令）"); }} className={cn(secondaryBtn, "w-full text-xs")}>仅复制约课链接（不含口令）</button>
+          <div className="mt-4 space-y-2.5">
+            <div>
+              <button type="button" data-testid="copy-invite-link" onClick={() => { void copyWithFeedback(studentInviteUrl(coachCode, created.passcode), "专属邀请链接已复制，直接粘贴到微信发给学员即可"); }} className={cn(primaryBtn, "w-full")}><Copy className="h-4 w-4" />复制专属邀请链接</button>
+              <p className="mt-1.5 text-[11px] text-[#6E7B76]">链接已带专属口令，学员点开点一下即可加入你的课表</p>
+            </div>
+            <button type="button" data-testid="copy-invite-msg" onClick={() => { void copyWithFeedback(studentInviteMessage({ studentName: created.name, coachName, coachCode, passcode: created.passcode }), "邀请文案已复制（含链接与口令说明）"); }} className={cn(secondaryBtn, "w-full text-xs")}>复制邀请文案（含口令和说明）</button>
+            <button type="button" onClick={() => { void copyWithFeedback(coachShareUrl(coachCode), "公开主页链接已复制（不含口令）"); }} className="min-h-11 w-full text-xs font-medium text-[#6E7B76]">仅复制公开主页链接（不含口令）</button>
             <button type="button" onClick={onClose} className={cn(secondaryBtn, "w-full")}>完成</button>
           </div>
         </div>
@@ -247,5 +262,7 @@ function StudentFormSheet({ token, initial, coachCode, coachName, onClose }: { t
         </div>
       )}
     </AppSheet>
+    {copyFallbackSheet}
+    </>
   );
 }

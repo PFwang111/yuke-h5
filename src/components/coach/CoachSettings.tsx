@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import { trpc } from "@/providers/trpc";
 import { type PublicSettings, type Venue } from "@contracts/app";
 import { AppSheet, PosterModal, SectionHeader, primaryBtn, secondaryBtn } from "@/components/AppPrimitives";
-import { copyText, WEEKDAYS } from "@/lib/appUtils";
+import { WEEKDAYS } from "@/lib/appUtils";
+import { useCopyWithFallback } from "@/lib/useCopyWithFallback";
 import { TemplateSheet } from "./TemplateSheet";
 import { createCoachPoster } from "@/lib/poster";
 import { cn } from "@/lib/utils";
@@ -28,6 +29,7 @@ export function CoachSettings({ token, settings, demoCounts, onLogout }: { token
   const [newPwd, setNewPwd] = useState("");
   const [newPwd2, setNewPwd2] = useState("");
   const [confirmDemo, setConfirmDemo] = useState(false);
+  const { copyWithFeedback, copyFallbackSheet } = useCopyWithFallback();
 
   const homeUrl = `${window.location.origin}/?c=${encodeURIComponent(settings.coachCode)}`;
 
@@ -100,7 +102,7 @@ export function CoachSettings({ token, settings, demoCounts, onLogout }: { token
           <p className="mb-3 text-xs text-[#6F7B77]">海报含教练称呼、常驻球馆、微信号与仅属于你的约课二维码（自动绑定你的编号），学员扫码进入后直接为你名下的学员。</p>
           <div className="grid grid-cols-2 gap-2.5">
             <button type="button" disabled={posterBusy} onClick={generatePoster} className={cn(primaryBtn, "min-h-12 px-3 text-xs sm:text-sm")}>{posterBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <QrCode className="h-4 w-4" />}{posterBusy ? "生成中…" : "约课名片海报"}</button>
-            <button type="button" onClick={() => { copyText(homeUrl); toast.success("约课主页链接已复制"); }} className={cn(secondaryBtn, "min-h-12 text-xs sm:text-sm")}><Copy className="h-4 w-4" />复制主页链接</button>
+            <button type="button" onClick={() => { void copyWithFeedback(homeUrl, "约课主页链接已复制"); }} className={cn(secondaryBtn, "min-h-12 text-xs sm:text-sm")}><Copy className="h-4 w-4" />复制主页链接</button>
           </div>
         </div>
       </section>
@@ -234,6 +236,7 @@ export function CoachSettings({ token, settings, demoCounts, onLogout }: { token
 
       <PosterModal dataUrl={posterUrl} open={posterOpen} onOpenChange={setPosterOpen} filename={`约课名片-${form.coachName}.png`} />
       <TemplateSheet token={token} venues={settings.venues} templates={settings.templates} open={templateOpen} onOpenChange={setTemplateOpen} />
+      {copyFallbackSheet}
     </div>
   );
 
