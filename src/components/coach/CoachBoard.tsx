@@ -18,7 +18,8 @@ import { toast } from "sonner";
 import { trpc } from "@/providers/trpc";
 import { CLASS_TYPES, LEVELS, type ClassType, type CoachBootstrap, type SlotView } from "@contracts/app";
 import { AppSheet, EmptyState, SectionHeader, primaryBtn, secondaryBtn } from "@/components/AppPrimitives";
-import { classTypeLabel, copyText, defaultCapacity, localDateStr, offsetDate, shortDate, studentInviteMessage, weekdayText } from "@/lib/appUtils";
+import { classTypeLabel, defaultCapacity, localDateStr, offsetDate, shortDate, studentInviteMessage, weekdayText } from "@/lib/appUtils";
+import { useCopyWithFallback } from "@/lib/useCopyWithFallback";
 import { cn } from "@/lib/utils";
 import { TemplateSheet } from "./TemplateSheet";
 
@@ -293,6 +294,7 @@ function SlotEditor({ token, data, seed, onClose, onGoSummary }: { token: string
   const [newLevel, setNewLevel] = useState<(typeof LEVELS)[number]>("入门");
   const [newCredits, setNewCredits] = useState(5);
   const [createdLink, setCreatedLink] = useState<{ name: string; passcode: string } | null>(null);
+  const { copyWithFeedback, copyFallbackSheet } = useCopyWithFallback();
   const [backfillIds, setBackfillIds] = useState<number[]>([]);
   const [confirmCancelId, setConfirmCancelId] = useState<number | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -349,6 +351,7 @@ function SlotEditor({ token, data, seed, onClose, onGoSummary }: { token: string
   };
 
   return (
+    <>
     <AppSheet open onOpenChange={(v) => { if (!v) onClose(); }} title={seed.slot ? "时段与学员管理" : "新增 / 临时时段"} description="支持开放关闭、修改课型球馆、多人代约与已上完补录" wide>
       <div className="space-y-5">
         <section className="rounded-[24px] bg-white p-4">
@@ -465,9 +468,9 @@ function SlotEditor({ token, data, seed, onClose, onGoSummary }: { token: string
               </button>
 
               {createdLink ? (
-                <div className="flex items-center justify-between rounded-2xl bg-[#E6F4F1] p-3 text-xs text-[#0B5D56]">
+                <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#E6F4F1] p-3 text-xs text-[#0B5D56]">
                   <span><strong>{createdLink.name}</strong> 已建档 · 口令 <b className="font-num">{createdLink.passcode}</b></span>
-                  <button type="button" onClick={() => { copyText(studentInviteMessage({ studentName: createdLink.name, coachName: data.settings.coachName, coachCode: data.settings.coachCode, passcode: createdLink.passcode })); toast.success("邀请文案（含口令与链接）已复制"); }} className="flex min-h-11 items-center gap-1 font-semibold"><Copy className="h-3.5 w-3.5" />复制邀请文案</button>
+                  <button type="button" onClick={() => { void copyWithFeedback(studentInviteMessage({ studentName: createdLink.name, coachName: data.settings.coachName, coachCode: data.settings.coachCode, passcode: createdLink.passcode }), "邀请文案（含一键加入链接）已复制"); }} className="flex min-h-11 shrink-0 items-center gap-1 font-semibold"><Copy className="h-3.5 w-3.5" />复制邀请文案</button>
                 </div>
               ) : null}
 
@@ -491,6 +494,8 @@ function SlotEditor({ token, data, seed, onClose, onGoSummary }: { token: string
         ) : null}
       </div>
     </AppSheet>
+    {copyFallbackSheet}
+    </>
   );
 }
 
