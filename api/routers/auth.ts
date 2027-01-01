@@ -147,7 +147,10 @@ export const authRouter = createRouter({
     }),
 
   loginStudent: publicQuery
-    .input(z.object({ code: z.string().trim().regex(/^\d{4}$/, "请输入 4 位数字口令") }))
+    .input(z.object({
+      code: z.string().trim().regex(/^\d{4}$/, "请输入 4 位数字口令"),
+      coachCode: z.string().trim().regex(/^\d{4}$/, "教练编号无效").optional(),
+    }))
     .mutation(async ({ input, ctx }) => {
       await ensureInitialized();
       const ipKey = `login-student:ip:${clientIp(ctx)}`;
@@ -159,6 +162,15 @@ export const authRouter = createRouter({
         recordFailure(ipKey, { maxFails: 5, lockMs: 10 * 60_000 });
         recordFailure(codeKey, { maxFails: 15, lockMs: 15 * 60_000 });
         throw new TRPCError({ code: "UNAUTHORIZED", message: "口令不正确，请核对后重试" });
+      }
+      if (input.coachCode) {
+        const owner = student.coachId
+          ? await getDb().query.coaches.findFirst({ where: eq(coaches.id, student.coachId) })
+          : null;
+        if (!owner || owner.code !== input.coachCode) {
+          recordFailure(ipKey, { maxFails: 8, lockMs: 10 * 60_000 });
+          throw new TRPCError({ code: "BAD_REQUEST", message: "该口令不属于当前教练，请核对邀请链接或联系教练重新发送" });
+        }
       }
       clearFailures(ipKey, codeKey);
       const session = await createSession("student", { studentId: student.id });

@@ -106,20 +106,44 @@ export function downloadDataUrl(filename: string, dataUrl: string) {
   a.remove();
 }
 
-export async function copyText(text: string) {
+export async function copyText(text: string): Promise<boolean> {
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    try {
+      await Promise.race([
+        navigator.clipboard.writeText(text),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("clipboard-timeout")), 1500)),
+      ]);
+      return true;
+    } catch {
+      // Some WeChat / WebView builds expose navigator.clipboard but reject writes; fall through.
+    }
+  }
+  const active = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.readOnly = true;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed";
+  ta.style.top = "0";
+  ta.style.left = "0";
+  ta.style.width = "2px";
+  ta.style.height = "2px";
+  ta.style.padding = "0";
+  ta.style.border = "none";
+  ta.style.fontSize = "16px";
+  ta.style.opacity = "0";
+  ta.style.pointerEvents = "none";
+  document.body.appendChild(ta);
   try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const ta = document.createElement("textarea");
-    ta.value = text;
-    ta.style.position = "fixed";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
+    ta.focus({ preventScroll: true });
     ta.select();
-    const ok = document.execCommand("copy");
+    ta.setSelectionRange(0, text.length);
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
     ta.remove();
-    return ok;
+    active?.focus?.({ preventScroll: true });
   }
 }
 
@@ -130,9 +154,16 @@ export function coachShareUrl(coachCode?: string | null, summaryId?: number) {
   return url.toString();
 }
 
+export function studentInviteUrl(coachCode: string, passcode: string) {
+  const url = new URL(window.location.origin + "/");
+  url.searchParams.set("c", coachCode);
+  url.searchParams.set("u", passcode);
+  return url.toString();
+}
+
 export function studentInviteMessage(input: { studentName: string; coachName: string; coachCode: string; passcode: string }) {
-  const link = coachShareUrl(input.coachCode);
-  return `${input.studentName} 你好，这是${input.coachName}的专属约课通道：\n${link}\n\n你的 4 位专属口令：${input.passcode}\n首次输入口令验证后，这台手机以后打开自动免密进入。口令请勿转发给他人哦～`;
+  const link = studentInviteUrl(input.coachCode, input.passcode);
+  return `${input.studentName} 你好，这是${input.coachName}的专属约课邀请：\n${link}\n\n点开链接后点「一键加入课表」即可直接绑定，口令 ${input.passcode} 已随链接带入无需手输（换手机也可凭口令进入）。专属链接含你的个人口令，请勿转发给他人～`;
 }
 
 export function studentConfirmText(input: { date: string; startTime: string; endTime: string; venueShortName: string; classType: string; includesVenueFee: boolean }) {
