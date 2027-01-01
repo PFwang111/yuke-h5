@@ -20,25 +20,28 @@ import { CLASS_TYPES, LEVELS, type ClassType, type CoachBootstrap, type SlotView
 import { AppSheet, EmptyState, SectionHeader, primaryBtn, secondaryBtn } from "@/components/AppPrimitives";
 import { classTypeLabel, copyText, defaultCapacity, localDateStr, offsetDate, shortDate, studentInviteMessage, weekdayText } from "@/lib/appUtils";
 import { cn } from "@/lib/utils";
+import { TemplateSheet } from "./TemplateSheet";
 
 type Props = {
   token: string;
   data: CoachBootstrap;
   onGoSummary: (bookingId: number) => void;
-  onOpenTemplateSettings: () => void;
 };
 
-export function CoachBoard({ token, data, onGoSummary, onOpenTemplateSettings }: Props) {
+export function CoachBoard({ token, data, onGoSummary }: Props) {
   const utils = trpc.useUtils();
   const [viewMode, setViewMode] = useState<"day" | "week">("day");
   const [selectedDate, setSelectedDate] = useState(localDateStr());
+  const [templateOpen, setTemplateOpen] = useState(false);
+  const [statsRange, setStatsRange] = useState<"7d" | "week" | "month">("7d");
+  const [statsExpanded, setStatsExpanded] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorSeed, setEditorSeed] = useState<{ slot: SlotView | null; date: string; startTime?: string }>({ slot: null, date: localDateStr() });
 
   const generateWeek = trpc.coach.generateWeek.useMutation({
     onSuccess: (res) => {
       utils.coach.bootstrap.invalidate();
-      toast.success(res.created ? `已按周模板新增 ${res.created} 个时段` : "未来 7 天已按周模板排满，无需重复添加");
+      toast.success(res.created ? `已按周模板补入 ${res.created} 个空缺时段` : "未来 14 天已按周模板排满，无需重复添加");
     },
     onError: (e) => toast.error(e.message),
   });
@@ -68,30 +71,86 @@ export function CoachBoard({ token, data, onGoSummary, onOpenTemplateSettings }:
   const weekBooked = weekSlots.filter((s) => s.status === "open").reduce((sum, s) => sum + s.bookedCount, 0);
   const weekOpenSeats = weekSlots.filter((s) => s.status === "open").reduce((sum, s) => sum + s.remainingCount, 0);
 
+  const completedStats = useMemo(() => {
+    const today = localDateStr();
+    let from = offsetDate(today, -6);
+    if (statsRange === "week") {
+      const d = new Date(`${today}T12:00:00`);
+      from = offsetDate(today, -((d.getDay() + 6) % 7));
+    } else if (statsRange === "month") {
+      from = `${today.slice(0, 7)}-01`;
+    }
+    const lessons = data.slots
+      .filter((s) => s.date >= from && s.date <= today)
+      .map((s) => ({ slot: s, done: (s.bookings || []).filter((b) => b.status === "completed") }))
+      .filter((x) => x.done.length > 0)
+      .sort((a, b) => `${b.slot.date} ${b.slot.startTime}`.localeCompare(`${a.slot.date} ${a.slot.startTime}`));
+    const lessonCount = lessons.length;
+    const personCount = lessons.reduce((sum, x) => sum + x.done.length, 0);
+    const studentCount = new Set(lessons.flatMap((x) => x.done.map((b) => b.studentId))).size;
+    return { lessons, lessonCount, personCount, studentCount };
+  }, [data.slots, statsRange]);
+
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-2.5">
-        <StatTile label="今日已约人次" value={todayCount} />
-        <StatTile label="本周在约人次" value={weekBooked} />
-        <StatTile label="本周余位" value={weekOpenSeats} accent />
-      </div>
-
       <div className="rounded-[24px] bg-white p-3.5 shadow-[0_2px_12px_rgba(20,60,50,0.03)]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex rounded-xl bg-[#EEF3F2] p-1 text-xs font-semibold">
             <button type="button" onClick={() => setViewMode("day")} className={cn("min-h-11 rounded-lg px-4 transition", viewMode === "day" ? "bg-white text-[#0F766E] shadow-sm" : "text-[#687570]")}>日看板</button>
             <button type="button" onClick={() => setViewMode("week")} className={cn("min-h-11 rounded-lg px-4 transition", viewMode === "week" ? "bg-white text-[#0F766E] shadow-sm" : "text-[#687570]")}>周看板</button>
           </div>
-          <button type="button" onClick={onOpenTemplateSettings} className="flex min-h-11 items-center gap-1 px-2 text-xs font-semibold text-[#52645E] hover:text-[#0F766E]"><Settings2 className="h-3.5 w-3.5" />周模板</button>
+          <button type="button" onClick={() => openEditor(null, selectedDate)} className={cn(primaryBtn, "min-h-11 px-4 text-xs sm:text-sm")}><CalendarPlus className="h-4 w-4 shrink-0" />临时加场</button>
         </div>
-        <div className="mt-3 grid grid-cols-2 gap-2.5">
-          <button type="button" disabled={generateWeek.isPending} onClick={() => generateWeek.mutate({ token, days: 7 })} className={cn(primaryBtn, "min-h-11 px-3 text-xs sm:text-sm")}>
-            <Wand2 className="h-4 w-4 shrink-0" />{generateWeek.isPending ? "生成中…" : "一键生成未来 7 天"}
+        <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#F0F3F2] pt-2.5">
+          <button type="button" onClick={() => setTemplateOpen(true)} className={cn(secondaryBtn, "min-h-11 px-4 text-xs sm:text-sm")}><Settings2 className="h-4 w-4 shrink-0 text-[#0F766E]" />周模板</button>
+          <button type="button" disabled={generateWeek.isPending} onClick={() => generateWeek.mutate({ token, days: 14 })} className="flex min-h-11 items-center gap-1 px-2 text-xs font-medium text-[#687570] hover:text-[#0F766E] disabled:opacity-50">
+            <Wand2 className="h-3.5 w-3.5" />{generateWeek.isPending ? "补齐中…" : "手动补齐空缺"}
           </button>
-          <button type="button" onClick={() => openEditor(null, selectedDate)} className={cn(secondaryBtn, "min-h-11 px-3 text-xs sm:text-sm")}><CalendarPlus className="h-4 w-4 shrink-0" />临时加场</button>
         </div>
-        <p className="mt-2.5 text-[11px] leading-relaxed text-[#85908C]">一键生成只补入空缺档期，不会覆盖或重复已有课程。</p>
+        <p className="mt-1 text-[11px] leading-relaxed text-[#85908C]">周模板自动滚动铺好未来 14 天，手动改过或关闭的时段不会被覆盖。</p>
       </div>
+
+      <div className="flex items-center justify-around rounded-2xl bg-[#EAF2EF] px-2 py-2.5 text-xs text-[#4E635C]">
+        <span>今日待上 <b className="font-num text-sm text-[#1E3D35]">{todayCount}</b> 人</span>
+        <span className="h-3 w-px bg-[#D2E2DC]" />
+        <span>本周待上 <b className="font-num text-sm text-[#1E3D35]">{weekBooked}</b> 人次</span>
+        <span className="h-3 w-px bg-[#D2E2DC]" />
+        <span>本周余位 <b className="font-num text-sm text-[#0F766E]">{weekOpenSeats}</b> 位</span>
+      </div>
+
+      <section data-testid="completed-stats-card" className="rounded-[24px] border border-[#E5ECEA] bg-white p-4 shadow-[0_2px_12px_rgba(20,60,50,0.03)]">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-bold text-[#1E2D28]">近期已上课</p>
+          <div className="flex rounded-xl bg-[#EEF3F2] p-0.5 text-[11px] font-semibold">
+            {([["7d", "近7天"], ["week", "本周"], ["month", "本月"]] as const).map(([key, label]) => (
+              <button key={key} type="button" onClick={() => { setStatsRange(key); setStatsExpanded(false); }} className={cn("min-h-11 rounded-lg px-2.5 transition", statsRange === key ? "bg-white text-[#0F766E] shadow-sm" : "text-[#687570]")}>{label}</button>
+            ))}
+          </div>
+        </div>
+        <div className="mt-3 grid grid-cols-3 rounded-2xl bg-[#F5F9F7] py-2.5 text-center">
+          <div><p className="font-num text-2xl font-bold text-[#0F766E]" data-testid="stat-lesson-count">{completedStats.lessonCount}</p><p className="mt-0.5 text-[11px] text-[#6E7B77]">已上课（节）</p></div>
+          <div><p className="font-num text-2xl font-bold text-[#1E2D28]" data-testid="stat-person-count">{completedStats.personCount}</p><p className="mt-0.5 text-[11px] text-[#6E7B77]">消课人次</p></div>
+          <div><p className="font-num text-2xl font-bold text-[#1E2D28]" data-testid="stat-student-count">{completedStats.studentCount}</p><p className="mt-0.5 text-[11px] text-[#6E7B77]">上课学员</p></div>
+        </div>
+        {completedStats.lessons.length ? (
+          <div className="mt-2.5">
+            {(statsExpanded ? completedStats.lessons : completedStats.lessons.slice(0, 3)).map(({ slot, done }) => (
+              <div key={slot.id} data-testid="completed-lesson-row" className="flex items-center justify-between gap-2 border-b border-[#F0F3F2] py-2 text-xs last:border-0">
+                <span className="font-num shrink-0 text-[#6E7B77]">{slot.date.slice(5)} {slot.startTime}</span>
+                <span className="min-w-0 flex-1 truncate font-medium text-[#263B36]">{done.map((b) => b.studentName || "学员").join("、")}</span>
+                <span className="shrink-0 text-[11px] text-[#0F766E]">{slot.classType} · {done.length}人次</span>
+              </div>
+            ))}
+            {completedStats.lessons.length > 3 ? (
+              <button type="button" onClick={() => setStatsExpanded((v) => !v)} className="flex min-h-11 w-full items-center justify-center text-xs font-semibold text-[#0F766E]">
+                {statsExpanded ? "收起明细" : `展开全部 ${completedStats.lessons.length} 节明细`}
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <p className="mt-2 py-2 text-center text-xs text-[#8B9692]">所选时间段还没有已结课的课程</p>
+        )}
+      </section>
 
       {viewMode === "day" ? (
         <div>
@@ -119,12 +178,13 @@ export function CoachBoard({ token, data, onGoSummary, onOpenTemplateSettings }:
                           <span className={cn("rounded-lg px-2 py-1 text-xs font-bold", closed ? "bg-[#EEF1F1] text-[#7C8783]" : slot.isFull ? "bg-amber-50 text-amber-700" : "bg-[#E6F4F1] text-[#0F766E]")}>{closed ? "已关闭" : slot.isFull ? "已满员" : `余 ${slot.remainingCount} 位`}</span>
                         </div>
                         <p className="mt-2 text-xs font-medium text-[#52635D]">{slot.venueName} · {classTypeLabel(slot.classType)} · {slot.includesVenueFee ? "含场地费" : "场地费自理"}</p>
+                        {slot.plan ? <p className="mt-1.5 line-clamp-1 text-xs font-semibold text-[#0F766E]">重点：{slot.plan}</p> : null}
                       </button>
                       <div className="flex w-20 items-center justify-center border-l border-[#F0F3F2]">
                         <button
                           type="button"
                           disabled={quickToggle.isPending}
-                          onClick={() => quickToggle.mutate({ token, id: slot.id, date: slot.date, startTime: slot.startTime, endTime: slot.endTime, venueId: slot.venueId, classType: slot.classType as ClassType, capacity: slot.capacity, includesVenueFee: slot.includesVenueFee, status: closed ? "open" : "closed" })}
+                          onClick={() => quickToggle.mutate({ token, id: slot.id, date: slot.date, startTime: slot.startTime, endTime: slot.endTime, venueId: slot.venueId, classType: slot.classType as ClassType, capacity: slot.capacity, includesVenueFee: slot.includesVenueFee, status: closed ? "open" : "closed", plan: slot.plan || "" })}
                           className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[10px] font-semibold text-[#64736E] hover:bg-[#F1F7F5] disabled:opacity-50"
                         >
                           {closed ? <Plus className="h-4 w-4 text-[#0F766E]" /> : <LockKeyhole className="h-4 w-4" />}
@@ -154,7 +214,7 @@ export function CoachBoard({ token, data, onGoSummary, onOpenTemplateSettings }:
               })}
             </div>
           ) : (
-            <EmptyState title="当天还没有排课" hint="可临时加场，或点击上方“一键生成未来 7 天”按周模板铺课" action={<button type="button" onClick={() => openEditor(null, selectedDate)} className={primaryBtn}><Plus className="h-4 w-4" />新增当天时段</button>} />
+            <EmptyState title="当天还没有排课" hint="可临时加场，或点上方「周模板」设置固定档期自动排课" action={<button type="button" onClick={() => openEditor(null, selectedDate)} className={primaryBtn}><Plus className="h-4 w-4" />新增当天时段</button>} />
           )}
         </div>
       ) : (
@@ -183,6 +243,7 @@ export function CoachBoard({ token, data, onGoSummary, onOpenTemplateSettings }:
                       <button key={date} type="button" onClick={() => openEditor(s)} className={cn("m-1 flex min-h-16 flex-col justify-between rounded-xl p-2 text-left transition", s.status !== "open" ? "bg-[#F1F3F3] text-[#9AA3A0]" : s.isFull ? "bg-amber-50 text-amber-900" : "bg-[#EDF8F4] text-[#0F5E54]")}>
                         <span className="truncate text-[10px] font-semibold">{s.venueShortName} · {s.classType}</span>
                         <span className="line-clamp-1 text-[11px] font-bold">{s.status !== "open" ? "已关闭" : names.length ? names.join("、") : `可约 余${s.remainingCount}`}</span>
+                        {s.plan ? <span className="mt-0.5 line-clamp-1 text-[10px] opacity-80">{s.plan}</span> : null}
                       </button>
                     );
                   })}
@@ -202,6 +263,8 @@ export function CoachBoard({ token, data, onGoSummary, onOpenTemplateSettings }:
           onGoSummary={(bookingId) => { setEditorOpen(false); onGoSummary(bookingId); }}
         />
       ) : null}
+
+      <TemplateSheet token={token} venues={data.settings.venues} templates={data.settings.templates} open={templateOpen} onOpenChange={setTemplateOpen} />
     </div>
   );
 }
@@ -217,6 +280,7 @@ function SlotEditor({ token, data, seed, onClose, onGoSummary }: { token: string
   const [capacity, setCapacity] = useState(seed.slot?.capacity || defaultCapacity(classType));
   const [includesVenueFee, setIncludesVenueFee] = useState(seed.slot?.includesVenueFee ?? false);
   const [status, setStatus] = useState<"open" | "closed">(seed.slot?.status === "closed" ? "closed" : "open");
+  const [plan, setPlan] = useState(seed.slot?.plan || "");
   const [savedId, setSavedId] = useState<number | null>(seed.slot?.id || null);
 
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
@@ -253,6 +317,7 @@ function SlotEditor({ token, data, seed, onClose, onGoSummary }: { token: string
   const filteredStudents = data.students.filter((s) => s.name.includes(search.trim()) || s.passcode.includes(search.trim()) || (s.phoneLast4 || "").includes(search.trim()));
   const activeBookings = currentSlot?.bookings?.filter((b) => b.status === "booked") || [];
   const completedBookings = currentSlot?.bookings?.filter((b) => b.status === "completed") || [];
+  const selectedStudentLastFocus = selectedIds.length === 1 ? (data.summaries.find((s) => s.studentId === selectedIds[0] && s.nextFocus)?.nextFocus || "") : "";
 
   const submitBooking = async () => {
     if (!savedId) return;
@@ -311,19 +376,28 @@ function SlotEditor({ token, data, seed, onClose, onGoSummary }: { token: string
               </div>
             </div>
           </div>
+          <div className="mt-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="mb-1.5 block text-xs font-semibold text-[#55645F]">本节训练重点（选填，约课学员可见）</span>
+              {selectedStudentLastFocus && selectedStudentLastFocus !== plan ? (
+                <button type="button" onClick={() => setPlan(selectedStudentLastFocus)} className="mb-1 min-h-11 shrink-0 text-xs font-semibold text-[#0F766E]">带入上次重点</button>
+              ) : null}
+            </div>
+            <input value={plan} onChange={(e) => setPlan(e.target.value)} maxLength={255} aria-label="本节训练重点" placeholder="例如：高远球侧身击球点、反手过渡提前引拍" className="h-12 w-full rounded-xl border border-[#D7E2DF] px-3 text-sm outline-none focus:border-[#0F766E]" />
+          </div>
           <div className="mt-3 flex items-center justify-between border-t border-[#EEF2F1] pt-3">
             <div className="flex rounded-xl bg-[#F1F5F4] p-1 text-xs font-semibold">
               <button type="button" onClick={() => setStatus("open")} className={cn("min-h-11 rounded-lg px-4", status === "open" ? "bg-white text-[#0F766E] shadow-sm" : "text-[#78847F]")}>开放可约</button>
               <button type="button" onClick={() => setStatus("closed")} className={cn("min-h-11 rounded-lg px-4", status === "closed" ? "bg-white text-[#B45309] shadow-sm" : "text-[#78847F]")}>关闭</button>
             </div>
-            <button type="button" disabled={saveSlot.isPending} onClick={() => saveSlot.mutate({ token, id: savedId || undefined, date, startTime, endTime, venueId, classType, capacity, includesVenueFee, status })} className={cn(primaryBtn, "min-h-11 px-4 text-xs")}>{saveSlot.isPending ? "保存中…" : "保存时段设置"}</button>
+            <button type="button" disabled={saveSlot.isPending} onClick={() => saveSlot.mutate({ token, id: savedId || undefined, date, startTime, endTime, venueId, classType, capacity, includesVenueFee, status, plan: plan.trim() })} className={cn(primaryBtn, "min-h-11 px-4 text-xs")}>{saveSlot.isPending ? "保存中…" : "保存时段设置"}</button>
           </div>
         </section>
 
         <section className="rounded-[24px] bg-white p-4">
           <SectionHeader title="代约 / 补录课程" subtitle={savedId ? "1v2 与小班可一次勾选多名学员" : "先点击上方“保存时段设置”，即可继续录课"} />
           {!savedId ? (
-            <button type="button" onClick={() => saveSlot.mutate({ token, id: savedId || undefined, date, startTime, endTime, venueId, classType, capacity, includesVenueFee, status })} className={cn(secondaryBtn, "w-full")}><Check className="h-4 w-4" />保存时段并开启录课</button>
+            <button type="button" onClick={() => saveSlot.mutate({ token, id: savedId || undefined, date, startTime, endTime, venueId, classType, capacity, includesVenueFee, status, plan: plan.trim() })} className={cn(secondaryBtn, "w-full")}><Check className="h-4 w-4" />保存时段并开启录课</button>
           ) : (
             <div className="space-y-4">
               {activeBookings.length || completedBookings.length ? (
@@ -385,7 +459,7 @@ function SlotEditor({ token, data, seed, onClose, onGoSummary }: { token: string
                 ) : null}
               </div>
 
-              <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="本次备注（选填），例如：重点练反手" className="h-12 w-full rounded-xl border border-[#D7E2DF] bg-white px-3.5 text-sm outline-none focus:border-[#0F766E]" />
+              <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="单独备注（仅所选学员可见），例如：重点练反手" className="h-12 w-full rounded-xl border border-[#D7E2DF] bg-white px-3.5 text-sm outline-none focus:border-[#0F766E]" />
               <button type="button" disabled={bookForStudents.isPending || saveStudent.isPending} onClick={submitBooking} className={cn(primaryBtn, "w-full")}>
                 <Users className="h-4 w-4" />{mode === "book" ? "确认为所选学员代约（锁定课时）" : "确认补录已上完（立即扣课时）"}
               </button>
@@ -422,15 +496,6 @@ function SlotEditor({ token, data, seed, onClose, onGoSummary }: { token: string
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <label className="block"><span className="mb-1.5 block text-xs font-semibold text-[#55645F]">{label}</span>{children}</label>;
-}
-
-function StatTile({ label, value, accent = false }: { label: string; value: number; accent?: boolean }) {
-  return (
-    <div className={cn("rounded-[20px] border p-3.5", accent ? "border-[#CFE7DF] bg-[#E7F5F0]" : "border-[#E3EBE9] bg-white")}>
-      <p className="text-[11px] text-[#6E7B76]">{label}</p>
-      <p className={cn("font-num mt-1 text-2xl font-bold", accent ? "text-[#0F766E]" : "text-[#1E2B28]")}>{value}</p>
-    </div>
-  );
 }
 
 function addMinutes(time: string, mins: number) {
